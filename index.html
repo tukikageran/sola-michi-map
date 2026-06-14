@@ -1,0 +1,2991 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ソラミチ マップ | Sola-Michi Map</title>
+
+  <!-- Leaflet.js -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <!-- SunCalc.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/suncalc/1.9.0/suncalc.min.js"></script>
+
+  <!-- FontAwesome 6 -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"/>
+
+  <!-- html2canvas + jsPDF (機能13) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    /* ===== リセット・基本 ===== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif;
+      background: #f0f4f8;
+      color: #2d3748;
+      min-height: 100vh;
+    }
+
+    /* ===== ヘッダー ===== */
+    #header {
+      background: #1a202c;
+      color: #fff;
+      padding: 10px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    }
+    #header h1 {
+      font-size: 1.3rem;
+      letter-spacing: 0.1em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    #header h1 span.logo-icon { font-size: 1.5rem; }
+    .lang-btn {
+      background: transparent;
+      border: 1.5px solid #718096;
+      color: #e2e8f0;
+      border-radius: 6px;
+      padding: 4px 12px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.2s;
+    }
+    .lang-btn:hover, .lang-btn.active {
+      background: #4a5568;
+      border-color: #a0aec0;
+      color: #fff;
+    }
+    .lang-group { display: flex; gap: 4px; }
+
+    /* ===== メインコンテナ ===== */
+    #main-container {
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 12px 12px 24px;
+    }
+
+    /* ===== 折りたたみ：ネーミング由来 ===== */
+    .collapsible-section {
+      background: #fff;
+      border-radius: 10px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      overflow: hidden;
+    }
+    .collapsible-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      font-weight: 600;
+      color: #4a5568;
+      user-select: none;
+    }
+    .collapsible-header:hover { background: #f7fafc; }
+    .collapsible-arrow { transition: transform 0.2s; font-size: 0.75rem; }
+    .collapsible-body {
+      display: none;
+      padding: 10px 16px 14px;
+      font-size: 0.85rem;
+      color: #4a5568;
+      line-height: 1.8;
+      border-top: 1px solid #e2e8f0;
+    }
+    .collapsible-body.open { display: block; }
+    .collapsible-arrow.open { transform: rotate(180deg); }
+
+    /* ===== 免責事項 ===== */
+    #disclaimer {
+      border: 2px solid #e53e3e;
+      border-radius: 8px;
+      background: #fff5f5;
+      padding: 8px 14px;
+      margin-bottom: 10px;
+      font-size: 0.78rem;
+      color: #c53030;
+      line-height: 1.7;
+    }
+    #disclaimer strong { display: block; margin-bottom: 2px; font-size: 0.82rem; }
+
+    /* ===== コントロールパネル ===== */
+    #control-panel {
+      background: #fff;
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin-bottom: 10px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+    }
+    #control-panel h2 {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: #2d3748;
+      margin-bottom: 10px;
+      padding-bottom: 6px;
+      border-bottom: 2px solid #e2e8f0;
+    }
+    .control-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 10px;
+    }
+    .control-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .control-item label {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #718096;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .control-item input[type="datetime-local"],
+    .control-item input[type="number"],
+    .control-item input[type="range"] {
+      border: 1.5px solid #cbd5e0;
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 0.85rem;
+      color: #2d3748;
+      background: #f7fafc;
+      width: 100%;
+      outline: none;
+      transition: border-color 0.2s;
+    }
+    .control-item input:focus { border-color: #667eea; }
+    .control-item .value-display {
+      font-size: 0.8rem;
+      color: #4a5568;
+      text-align: right;
+    }
+
+    /* チェックボックスグループ */
+    .checkbox-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    .checkbox-label {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.82rem;
+      color: #4a5568;
+      cursor: pointer;
+      background: #f7fafc;
+      border: 1.5px solid #e2e8f0;
+      border-radius: 20px;
+      padding: 4px 10px;
+      transition: all 0.2s;
+    }
+    .checkbox-label:hover { background: #ebf4ff; border-color: #bee3f8; }
+    .checkbox-label input[type="checkbox"] { accent-color: #667eea; }
+    .map-tile-btn { cursor: pointer; }
+    .map-tile-btn.active-tile { background: #667eea; border-color: #667eea; color: #fff; font-weight: 700; }
+
+    /* 座標表示 */
+    #coords-display {
+      font-size: 0.78rem;
+      color: #718096;
+      background: #f7fafc;
+      border-radius: 6px;
+      padding: 5px 10px;
+      margin-top: 6px;
+    }
+
+    /* ===== 地図 ===== */
+    #map-wrapper {
+      position: relative;
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+      margin-bottom: 10px;
+    }
+    #map {
+      width: 100%;
+      height: 460px;
+    }
+    #map-hint {
+      position: absolute;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(26,32,44,0.82);
+      color: #fff;
+      font-size: 0.72rem;
+      padding: 5px 12px;
+      border-radius: 20px;
+      pointer-events: none;
+      z-index: 500;
+      white-space: nowrap;
+    }
+
+    /* ===== 情報カード ===== */
+    #info-cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .info-card {
+      background: #fff;
+      border-radius: 10px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      overflow: hidden;
+    }
+    .card-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    .card-header.sun   { background: linear-gradient(135deg, #c53030, #e53e3e); }
+    .card-header.moon  { background: linear-gradient(135deg, #4a5568, #718096); }
+    .card-header.weather { background: linear-gradient(135deg, #2b6cb0, #3182ce); }
+    .card-body { padding: 12px 14px; }
+    .card-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.82rem;
+      padding: 4px 0;
+      border-bottom: 1px solid #f0f4f8;
+    }
+    .card-row:last-child { border-bottom: none; }
+    .card-row .label { color: #718096; }
+    .card-row .value { font-weight: 600; color: #2d3748; }
+
+    /* 月齢グラフィック */
+    #moon-graphic-wrapper {
+      display: flex;
+      justify-content: center;
+      padding: 8px 0;
+    }
+
+    /* ===== フッター ===== */
+    #footer {
+      background: #1a202c;
+      color: #a0aec0;
+      padding: 16px;
+      text-align: center;
+      font-size: 0.75rem;
+      line-height: 2;
+      border-radius: 10px;
+    }
+    #footer .footer-copyright { color: #cbd5e0; font-size: 0.8rem; margin-bottom: 8px; }
+    .footer-counter {
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      margin-bottom: 10px;
+      align-items: center;
+    }
+    .counter-label { color: #718096; font-size: 0.72rem; }
+    .counter-img { vertical-align: middle; }
+    .sns-buttons { display: flex; justify-content: center; gap: 10px; }
+    .sns-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      text-decoration: none;
+      transition: opacity 0.2s;
+      font-weight: 600;
+    }
+    .sns-btn:hover { opacity: 0.82; }
+    .sns-btn.twitter { background: #000; color: #fff; }
+    .sns-btn.instagram { background: linear-gradient(45deg,#f09433,#e6683c,#dc2743,#cc2366,#bc1888); color: #fff; }
+
+    /* ===== レスポンシブ ===== */
+
+    /* タブレット調整（768px〜1024px） */
+    @media (min-width: 768px) and (max-width: 1024px) {
+      #main-container { padding: 10px 10px 20px; }
+      #map { height: 400px; }
+      #info-cards { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+      .control-grid { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+    }
+
+    /* スマートフォン（767px以下） */
+    @media (max-width: 767px) {
+
+      /* ===== ヘッダー ===== */
+      #header h1 { font-size: 1rem; }
+      #header h1 span.logo-icon { display: none; }
+      .lang-btn { padding: 2px 8px; font-size: 0.78rem; }
+      .header-btn-text { display: none; }
+      .header-icon-btn { padding: 4px 8px; font-size: 0.85rem; min-height: 40px; }
+
+      /* ===== メインコンテナ ===== */
+      #main-container { padding: 8px 8px 16px; }
+
+      /* ===== 免責事項 ===== */
+      #disclaimer { font-size: 0.72rem; }
+      #disclaimer strong { font-size: 0.76rem; }
+
+      /* ===== コントロールパネル ===== */
+      .control-grid { grid-template-columns: 1fr; }
+      /* 地図スタイルボタンを横スクロール可能に */
+      #control-panel .checkbox-group:has(.map-tile-btn) {
+        overflow-x: auto;
+        white-space: nowrap;
+        flex-wrap: nowrap;
+        padding-bottom: 4px;
+      }
+      /* チェックボックスグループ */
+      .checkbox-group { flex-wrap: wrap; gap: 6px; }
+      .checkbox-label { font-size: 0.75rem; padding: 4px 8px; min-height: 36px; }
+      /* タッチターゲット確保 */
+      .checkbox-label { min-height: 36px; padding: 6px 10px; }
+      /* レンジスライダー */
+      .control-item input[type="range"] { height: 28px; }
+      /* ボタン類のタッチターゲット */
+      .btn-primary, .btn-secondary { min-height: 40px; }
+      /* コントロール全体のフォントは維持 */
+      .control-item input[type="datetime-local"],
+      .control-item input[type="number"] { font-size: 0.85rem; }
+
+      /* ===== 地図 ===== */
+      #map { height: 380px; }
+
+      /* ===== 情報カード ===== */
+      #info-cards { grid-template-columns: 1fr; }
+      .card-body { padding: 10px 12px; }
+      .card-row { font-size: 0.78rem; }
+
+      /* ===== 時間別天気テーブル ===== */
+      .hourly-table {
+        grid-template-columns: repeat(11, minmax(28px, 1fr));
+        gap: 1px;
+      }
+      .hourly-time { font-size: 0.6rem; }
+      .hourly-icon { font-size: 0.8rem; }
+
+      /* ===== 高度ゲージCanvas ===== */
+      .altitude-gauge-wrap canvas { height: 65px; }
+
+      /* ===== 月相Canvas ===== */
+      #moon-canvas {
+        width: 60px !important;
+        height: 60px !important;
+      }
+
+      /* ===== モーダル ===== */
+      .modal-box {
+        width: 95vw;
+        max-height: 85vh;
+        overflow-y: auto;
+        padding: 14px;
+      }
+      .modal-overlay { padding: 10px; }
+
+      /* ===== ブックマーク・パネル ===== */
+      .bookmark-tab { padding: 8px 12px; font-size: 0.8rem; }
+      .bookmark-tab-content { padding: 10px 12px; }
+      .bookmark-item, .record-item { padding: 8px 10px; font-size: 0.78rem; }
+
+      /* ===== フッター ===== */
+      .footer-counter { flex-direction: column; gap: 8px; }
+      .sns-btn { font-size: 0.75rem; padding: 5px 10px; }
+
+      /* ===== 断面図 ===== */
+      #terrain-canvas { height: 120px; }
+    }
+
+    /* ===== 高度ゲージ ===== */
+    .altitude-gauge-wrap {
+      padding: 6px 0 2px;
+      border-bottom: 1px solid #f0f4f8;
+    }
+    .altitude-gauge-wrap canvas {
+      width: 100%;
+      height: 80px;
+      display: block;
+    }
+
+    /* ===== 時間別天気テーブル ===== */
+    .hourly-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #718096;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      padding: 8px 0 4px;
+      border-top: 1px solid #e2e8f0;
+      margin-top: 4px;
+    }
+    .hourly-table {
+      display: grid;
+      grid-template-columns: repeat(11, 1fr);
+      gap: 2px;
+      font-size: 0.68rem;
+      text-align: center;
+    }
+    .hourly-col { display: flex; flex-direction: column; gap: 2px; }
+    .hourly-time {
+      color: #718096;
+      font-size: 0.65rem;
+      padding-bottom: 2px;
+      border-bottom: 1px solid #e2e8f0;
+    }
+    .hourly-time.now { color: #2b6cb0; font-weight: 700; }
+    .hourly-icon { font-size: 0.9rem; line-height: 1.4; }
+    .hourly-temp { font-weight: 600; color: #2d3748; }
+    .hourly-precip { color: #3182ce; font-size: 0.65rem; }
+
+    /* ===== ローディングスピナー ===== */
+    .loading-text { color: #718096; font-size: 0.8rem; }
+
+    /* ===== 機能追加CSS ===== */
+    /* ヘッダーボタン */
+    .header-icon-btn {
+      background: transparent;
+      border: 1.5px solid #718096;
+      color: #e2e8f0;
+      border-radius: 6px;
+      padding: 4px 10px;
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: all 0.2s;
+    }
+    .header-icon-btn:hover { background: #4a5568; border-color: #a0aec0; }
+
+    /* トースト通知 */
+    #toast {
+      position: fixed;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: #2d3748;
+      color: #fff;
+      padding: 10px 22px;
+      border-radius: 20px;
+      font-size: 0.85rem;
+      z-index: 9999;
+      opacity: 0;
+      transition: opacity 0.3s;
+      pointer-events: none;
+    }
+    #toast.show { opacity: 1; }
+
+    /* マジックアワーバナー */
+    #magic-hour-banner {
+      background: linear-gradient(135deg, #1a202c, #2d3748);
+      color: #fbd38d;
+      border-radius: 8px;
+      padding: 6px 12px;
+      font-size: 0.78rem;
+      margin-bottom: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .magic-item { display: flex; align-items: center; gap: 5px; }
+    .magic-label { color: #a0aec0; font-size: 0.72rem; }
+    .magic-countdown { font-weight: 700; color: #fbd38d; font-variant-numeric: tabular-nums; }
+
+    /* ベストショット */
+    #best-shot-section {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid #f0f4f8;
+    }
+    #best-shot-section .best-shot-label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #718096;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 4px;
+    }
+    .best-shot-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #f0fff4;
+      border: 1px solid #9ae6b4;
+      border-radius: 12px;
+      padding: 3px 10px;
+      font-size: 0.78rem;
+      color: #276749;
+      margin: 2px 3px 2px 0;
+    }
+
+    /* フレアリスク */
+    #flare-risk {
+      margin-top: 6px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    #flare-risk.low  { background: #f0fff4; color: #276749; }
+    #flare-risk.mid  { background: #fffff0; color: #744210; }
+    #flare-risk.high { background: #fff5f5; color: #c53030; }
+
+    /* 霧リスク */
+    #fog-risk {
+      margin-top: 6px;
+      padding: 5px 10px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+    }
+    #fog-risk.low  { background: #f0fff4; color: #276749; }
+    #fog-risk.mid  { background: #fffff0; color: #744210; }
+    #fog-risk.high { background: #fff5f5; color: #c53030; }
+
+    /* モーダル共通 */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      z-index: 5000;
+      overflow-y: auto;
+      padding: 20px;
+    }
+    .modal-overlay.open { display: flex; align-items: flex-start; justify-content: center; }
+    .modal-box {
+      background: #fff;
+      border-radius: 12px;
+      padding: 20px;
+      max-width: 900px;
+      width: 100%;
+      margin: auto;
+      position: relative;
+    }
+    .modal-close {
+      position: absolute;
+      top: 12px; right: 14px;
+      background: #e2e8f0;
+      border: none;
+      border-radius: 6px;
+      padding: 4px 10px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      color: #4a5568;
+    }
+    .modal-close:hover { background: #cbd5e0; }
+    .modal-title {
+      font-size: 1rem;
+      font-weight: 700;
+      color: #2d3748;
+      margin-bottom: 14px;
+      padding-right: 40px;
+    }
+
+    /* 年間カレンダー */
+    #calendar-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.75rem;
+    }
+    #calendar-table th {
+      background: #667eea;
+      color: #fff;
+      padding: 5px 6px;
+      text-align: center;
+    }
+    #calendar-table td {
+      border: 1px solid #e2e8f0;
+      padding: 4px 6px;
+      text-align: center;
+      color: #4a5568;
+    }
+    #calendar-table tr.today-row td { background: #ebf4ff; font-weight: 700; color: #2b6cb0; }
+
+    /* 断面図 */
+    #terrain-canvas-wrap {
+      padding: 8px 0;
+    }
+    #terrain-canvas {
+      width: 100%;
+      height: 160px;
+      display: block;
+      border-radius: 6px;
+    }
+
+    /* ブックマーク・記録パネル */
+    #bookmark-panel {
+      background: #fff;
+      border-radius: 10px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      margin-bottom: 10px;
+      overflow: hidden;
+    }
+    .bookmark-tabs {
+      display: flex;
+      border-bottom: 2px solid #e2e8f0;
+    }
+    .bookmark-tab {
+      padding: 9px 16px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #718096;
+      cursor: pointer;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -2px;
+      transition: all 0.2s;
+    }
+    .bookmark-tab.active { color: #667eea; border-bottom-color: #667eea; }
+    .bookmark-tab-content { display: none; padding: 12px 14px; }
+    .bookmark-tab-content.active { display: block; }
+
+    .bookmark-actions {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .btn-primary {
+      background: #667eea;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 14px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn-primary:hover { background: #5a67d8; }
+    .btn-secondary {
+      background: #e2e8f0;
+      color: #4a5568;
+      border: none;
+      border-radius: 6px;
+      padding: 6px 14px;
+      font-size: 0.82rem;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn-secondary:hover { background: #cbd5e0; }
+    .btn-danger {
+      background: #fed7d7;
+      color: #c53030;
+      border: none;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .btn-danger:hover { background: #feb2b2; }
+    .btn-sm {
+      background: #ebf4ff;
+      color: #2b6cb0;
+      border: none;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 0.78rem;
+      cursor: pointer;
+    }
+    .btn-sm:hover { background: #bee3f8; }
+
+    .bookmark-list, .record-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 340px;
+      overflow-y: auto;
+    }
+    .bookmark-item, .record-item {
+      background: #f7fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 0.8rem;
+      color: #4a5568;
+    }
+    .bookmark-item-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 4px;
+    }
+    .bookmark-item-name { font-weight: 700; color: #2d3748; }
+    .bookmark-item-meta { color: #718096; font-size: 0.75rem; }
+    .bookmark-item-actions { display: flex; gap: 4px; margin-top: 6px; }
+
+    /* コントロールパネル追加UI */
+    .compare-fov-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .compare-fov-row input {
+      border: 1.5px solid #cbd5e0;
+      border-radius: 6px;
+      padding: 4px 8px;
+      font-size: 0.82rem;
+      width: 80px;
+    }
+    .aspect-select {
+      border: 1.5px solid #cbd5e0;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 0.82rem;
+      color: #2d3748;
+      background: #f7fafc;
+      width: 100%;
+    }
+
+    /* ルートクリアボタン */
+    #route-clear-btn {
+      display: none;
+      margin-top: 6px;
+    }
+
+    /* 断面図モードボタン */
+    #terrain-mode-btn.active {
+      background: #667eea;
+      color: #fff;
+      border-color: #667eea;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ===== ヘッダー ===== -->
+<header id="header">
+  <h1>
+    <span class="logo-icon">🗺️</span>
+    <span data-i18n="title">ソラミチ マップ</span>
+  </h1>
+  <div style="display:flex;align-items:center;gap:8px;">
+    <button class="header-icon-btn" onclick="exportPDF()" id="pdf-btn" title="PDF出力">📄<span class="header-btn-text"> PDF</span></button>
+    <button class="header-icon-btn" onclick="shareURL()" title="URLをコピー">🔗<span class="header-btn-text"> シェア</span></button>
+    <div class="lang-group">
+      <button class="lang-btn active" onclick="setLang('ja')" id="btn-ja">JP</button>
+      <button class="lang-btn" onclick="setLang('en')" id="btn-en">EN</button>
+    </div>
+  </div>
+</header>
+<div id="toast"></div>
+
+<!-- ===== メインコンテナ ===== -->
+<div id="main-container">
+
+  <!-- 折りたたみ：ネーミング由来 -->
+  <div class="collapsible-section">
+    <div class="collapsible-header" onclick="toggleCollapse(this)">
+      <span data-i18n="naming_title">「ソラミチ」について</span>
+      <span class="collapsible-arrow">▼</span>
+    </div>
+    <div class="collapsible-body">
+      <p data-i18n="naming_body">
+        <strong>「ソラミチ」の名前について</strong><br><br>
+        🌤️ <strong>ソラ（空 × Solar）</strong><br>
+        「空」の様子と、太陽の位置情報を掛け合わせています。<br><br>
+        🌕 <strong>ミチ（道 × 満ち）</strong><br>
+        太陽や月の軌道である「道」と、月の「満ち欠け」を掛け合わせています。<br><br>
+        これらを合わせ、指定した日時の空の状態を「導く」ためのマップです。
+      </p>
+    </div>
+  </div>
+
+  <!-- 免責事項 -->
+  <div id="disclaimer">
+    <strong data-i18n="disclaimer_title">⚠️ 免責事項 / Disclaimer</strong>
+    <span data-i18n="disclaimer_body">
+      本ツールが提供する太陽・月の位置情報および天気予報は参考値です。実際の撮影においては現地の状況を必ずご確認ください。
+      計算結果の正確性・完全性を保証するものではなく、利用によって生じた損害について作成者は一切の責任を負いません。
+    </span>
+  </div>
+
+  <!-- コントロールパネル -->
+  <div id="control-panel">
+    <h2 data-i18n="control_title">📍 コントロールパネル</h2>
+    <div class="control-grid">
+
+      <!-- 住所・スポット検索 -->
+      <div class="control-item" style="grid-column: 1 / -1;">
+        <label data-i18n="label_search">住所・スポット検索</label>
+        <div style="display:flex;gap:6px;">
+          <input type="text" id="address-search-input" placeholder="住所・駅名・ランドマーク・店名など"
+            style="flex:1;border:1.5px solid #cbd5e0;border-radius:6px;padding:6px 10px;font-size:0.85rem;"
+            onkeydown="if(event.key==='Enter')searchAddress()">
+          <button class="btn-primary" onclick="searchAddress()" style="white-space:nowrap;" data-i18n="btn_search">🔍 検索</button>
+        </div>
+        <div id="address-search-results" style="display:none;margin-top:4px;border:1px solid #e2e8f0;border-radius:6px;background:#fff;max-height:180px;overflow-y:auto;font-size:0.82rem;z-index:1000;position:relative;"></div>
+      </div>
+
+      <!-- 日時 -->
+      <div class="control-item">
+        <label data-i18n="label_datetime">日時</label>
+        <input type="datetime-local" id="date-input" />
+      </div>
+
+      <!-- 焦点距離 -->
+      <div class="control-item">
+        <label data-i18n="label_focal">焦点距離（35mm換算）</label>
+        <input type="number" id="focal-length" value="50" min="8" max="800" step="1" />
+        <span class="value-display" id="fov-display">FOV: --°</span>
+      </div>
+
+      <!-- カメラ向き -->
+      <div class="control-item">
+        <label data-i18n="label_direction">カメラ向き（方位角）</label>
+        <input type="range" id="camera-direction" min="0" max="359" value="0" />
+        <span class="value-display" id="direction-display">0° (北)</span>
+      </div>
+
+      <!-- 表示ON/OFF -->
+      <div class="control-item" style="grid-column: 1 / -1;">
+        <label data-i18n="label_display">表示切替</label>
+        <div class="checkbox-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="show-sun" checked> ☀️ <span data-i18n="chk_sun">太陽（現在）</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="show-sunrise" checked> 🌅 <span data-i18n="chk_sunrise">日の出</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="show-sunset" checked> 🌆 <span data-i18n="chk_sunset">日の入り</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="show-moon" checked> 🌕 <span data-i18n="chk_moon">月</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="show-camera" checked> 📷 <span data-i18n="chk_camera">画角</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="show-compare-fov"> 📐 <span data-i18n="chk_compare_fov">比較画角</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="show-moonrise"> 🌕↑ <span data-i18n="chk_moonrise">月の出/入り方位</span>
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="show-buildings"> 🏢 <span data-i18n="chk_buildings">周辺建物</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- 比較用焦点距離（機能7） -->
+      <div class="control-item">
+        <label data-i18n="label_compare_focal">比較用焦点距離</label>
+        <div id="compare-fov-list">
+          <div class="compare-fov-row" id="compare-fov-row-1">
+            <input type="number" class="compare-focal-input" placeholder="例: 24" min="8" max="800" style="border:1.5px solid #cbd5e0;border-radius:6px;padding:5px 8px;font-size:0.82rem;width:90px;">
+            <span style="font-size:0.75rem;color:#718096;">mm (緑)</span>
+          </div>
+          <div class="compare-fov-row" id="compare-fov-row-2">
+            <input type="number" class="compare-focal-input" placeholder="例: 135" min="8" max="800" style="border:1.5px solid #cbd5e0;border-radius:6px;padding:5px 8px;font-size:0.82rem;width:90px;">
+            <span style="font-size:0.75rem;color:#718096;">mm (紫)</span>
+          </div>
+        </div>
+        <div style="font-size:0.72rem;color:#a0aec0;margin-top:4px;" data-i18n="compare_fov_hint">「比較画角」にチェックで表示</div>
+      </div>
+
+      <!-- カレンダー・断面図ボタン -->
+      <div class="control-item">
+        <label data-i18n="label_tools">ツール</label>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <button class="btn-secondary" onclick="openCalendarModal()" data-i18n="btn_calendar">📅 年間カレンダー</button>
+          <button class="btn-secondary" id="terrain-mode-btn" onclick="toggleTerrainMode()" data-i18n="btn_terrain">🗻 断面図モード</button>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 地図スタイル切替 -->
+    <div style="margin-top:10px;">
+      <div style="font-size:0.75rem;font-weight:600;color:#718096;text-transform:uppercase;letter-spacing:0.04em;margin-bottom:6px;" data-i18n="label_mapstyle">地図スタイル</div>
+      <div class="checkbox-group">
+        <label class="checkbox-label map-tile-btn active-tile" onclick="switchTile('light')" id="tile-light">
+          🗺️ <span data-i18n="tile_light">ライト</span>
+        </label>
+        <label class="checkbox-label map-tile-btn" onclick="switchTile('dark')" id="tile-dark">
+          🌑 <span data-i18n="tile_dark">ダーク</span>
+        </label>
+        <label class="checkbox-label map-tile-btn" onclick="switchTile('gsi')" id="tile-gsi">
+          📐 <span data-i18n="tile_gsi">国土地理院</span>
+        </label>
+      </div>
+    </div>
+
+    <!-- 座標表示 -->
+    <div id="coords-display" data-i18n="coords_hint">地図をクリックまたは長押しで地点を選択</div>
+  </div>
+
+  <!-- 地図 -->
+  <div id="map-wrapper">
+    <div id="map"></div>
+    <div id="map-hint" data-i18n="map_hint">地図をクリックして地点を選択してください</div>
+  </div>
+
+  <!-- 情報カード -->
+  <div id="info-cards">
+
+    <!-- 太陽カード -->
+    <div class="info-card">
+      <div class="card-header sun">☀️ <span data-i18n="card_sun_title">太陽情報</span></div>
+      <div class="card-body">
+        <!-- マジックアワーカウントダウン（機能4） -->
+        <div id="magic-hour-banner" style="display:none;">
+          <div class="magic-item"><span class="magic-label">日の出</span><span class="magic-countdown" id="cd-sunrise">--</span></div>
+          <div class="magic-item"><span class="magic-label">GH</span><span class="magic-countdown" id="cd-golden">--</span></div>
+          <div class="magic-item"><span class="magic-label">BH</span><span class="magic-countdown" id="cd-blue">--</span></div>
+          <div class="magic-item"><span class="magic-label">日の入り</span><span class="magic-countdown" id="cd-sunset">--</span></div>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="azimuth">方位角</span>
+          <span class="value" id="sun-azimuth">--</span>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="altitude">高度</span>
+          <span class="value" id="sun-altitude">--</span>
+        </div>
+        <div class="altitude-gauge-wrap">
+          <canvas id="sun-altitude-canvas" width="300" height="80"></canvas>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="sunrise">日の出</span>
+          <span class="value" id="sun-rise">--</span>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="sunset">日の入り</span>
+          <span class="value" id="sun-set">--</span>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="golden_hour">ゴールデンアワー</span>
+          <span class="value" id="sun-golden">--</span>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="blue_hour">ブルーアワー</span>
+          <span class="value" id="sun-blue">--</span>
+        </div>
+        <!-- レンズフレア予測（機能8） -->
+        <div id="flare-risk" class="low">✅ フレアリスク低</div>
+        <!-- ベストショット時刻（機能3） -->
+        <div id="best-shot-section">
+          <div class="best-shot-label">📸 ベストショット時刻</div>
+          <div id="best-shot-list"><span style="color:#a0aec0;font-size:0.78rem;">地点・日時を選択してください</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 月カード -->
+    <div class="info-card">
+      <div class="card-header moon">🌕 <span data-i18n="card_moon_title">月情報</span></div>
+      <div class="card-body">
+        <div id="moon-graphic-wrapper">
+          <canvas id="moon-canvas" width="72" height="72" style="display:block;margin:0 auto;border-radius:50%;"></canvas>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="azimuth">方位角</span>
+          <span class="value" id="moon-azimuth">--</span>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="altitude">高度</span>
+          <span class="value" id="moon-altitude">--</span>
+        </div>
+        <div class="altitude-gauge-wrap">
+          <canvas id="moon-altitude-canvas" width="300" height="80"></canvas>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="moon_phase">月齢フェーズ</span>
+          <span class="value" id="moon-phase">--</span>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="illumination">輝面比</span>
+          <span class="value" id="moon-illum">--</span>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="moonrise">月の出</span>
+          <span class="value" id="moon-rise">--</span>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="moonset">月の入り</span>
+          <span class="value" id="moon-set">--</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 天気カード -->
+    <div class="info-card">
+      <div class="card-header weather">🌤️ <span data-i18n="card_weather_title">天気予報</span></div>
+      <div class="card-body">
+        <div class="card-row">
+          <span class="label" data-i18n="weather_date">対象日</span>
+          <span class="value" id="weather-date">--</span>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="weather_area">エリア</span>
+          <span class="value" id="weather-area" style="font-size:0.78rem;">--</span>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="weather_condition">天気</span>
+          <span class="value" id="weather-condition">--</span>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="weather_temp_max">最高気温</span>
+          <span class="value" id="weather-temp-max">--</span>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="weather_temp_min">最低気温</span>
+          <span class="value" id="weather-temp-min">--</span>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="weather_precip">降水量</span>
+          <span class="value" id="weather-precip">--</span>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="weather_wind">風速</span>
+          <span class="value" id="weather-wind">--</span>
+        </div>
+        <div class="card-row">
+          <span class="label" data-i18n="weather_cloud">雲量</span>
+          <span class="value" id="weather-cloud">--</span>
+        </div>
+        <!-- 霧リスク（機能11） -->
+        <div id="fog-risk" class="low" style="display:none;">✅ 霧リスク低</div>
+        <!-- 時間別天気 -->
+        <div class="hourly-label" data-i18n="hourly_title">前後5時間の予報</div>
+        <div class="hourly-table" id="hourly-weather-table">
+          <div style="color:#a0aec0;font-size:0.75rem;grid-column:1/-1;text-align:center;padding:4px 0;">--</div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /info-cards -->
+
+  <!-- ブックマーク・撮影記録パネル（機能1・15） -->
+  <div id="bookmark-panel">
+    <div class="bookmark-tabs">
+      <div class="bookmark-tab active" onclick="switchBookmarkTab('bookmarks')" data-i18n="tab_bookmarks">📌 ブックマーク</div>
+      <div class="bookmark-tab" onclick="switchBookmarkTab('records')" data-i18n="tab_records">📷 撮影記録</div>
+    </div>
+    <!-- ブックマークタブ -->
+    <div class="bookmark-tab-content active" id="tab-bookmarks">
+      <div class="bookmark-actions">
+        <button class="btn-primary" onclick="saveBookmark()" data-i18n="btn_save_bookmark">📌 現在地点を保存</button>
+        <button class="btn-secondary" id="route-clear-btn" onclick="clearRoute()" data-i18n="btn_clear_route">🗑️ ルートをクリア</button>
+      </div>
+      <div style="margin-bottom:4px;font-size:0.75rem;color:#718096;" data-i18n="bookmark_name_hint">場所名（任意）:</div>
+      <input type="text" id="bookmark-name" placeholder="例：富士山撮影スポット" style="border:1.5px solid #cbd5e0;border-radius:6px;padding:5px 10px;font-size:0.82rem;width:100%;margin-bottom:8px;">
+      <div style="margin-bottom:4px;font-size:0.75rem;color:#718096;" data-i18n="bookmark_memo_hint">メモ（任意）:</div>
+      <input type="text" id="bookmark-memo" placeholder="メモを入力..." style="border:1.5px solid #cbd5e0;border-radius:6px;padding:5px 10px;font-size:0.82rem;width:100%;margin-bottom:10px;">
+      <div class="bookmark-list" id="bookmark-list">
+        <div style="color:#a0aec0;font-size:0.8rem;text-align:center;padding:12px;">ブックマークなし</div>
+      </div>
+    </div>
+    <!-- 撮影記録タブ -->
+    <div class="bookmark-tab-content" id="tab-records">
+      <div class="bookmark-actions">
+        <button class="btn-primary" onclick="saveRecord()" data-i18n="btn_save_record">📷 撮影記録を保存</button>
+      </div>
+      <div style="margin-bottom:6px;font-size:0.75rem;color:#718096;" data-i18n="record_memo_hint">メモ（任意）:</div>
+      <input type="text" id="record-memo" placeholder="撮影メモを入力..." style="border:1.5px solid #cbd5e0;border-radius:6px;padding:5px 10px;font-size:0.82rem;width:100%;margin-bottom:10px;">
+      <div class="record-list" id="record-list">
+        <div style="color:#a0aec0;font-size:0.8rem;text-align:center;padding:12px;">撮影記録なし</div>
+      </div>
+    </div>
+    <!-- 断面図エリア（機能9） -->
+    <div id="terrain-canvas-wrap" style="display:none;padding:12px 14px;border-top:1px solid #e2e8f0;">
+      <div style="font-size:0.78rem;font-weight:700;color:#4a5568;margin-bottom:6px;">🗻 地形断面図</div>
+      <div style="font-size:0.72rem;color:#718096;margin-bottom:6px;" id="terrain-info">地図上で2点をクリックして断面図を生成します</div>
+      <canvas id="terrain-canvas" width="800" height="160"></canvas>
+    </div>
+  </div>
+
+  <!-- 年間カレンダーモーダル（機能5） -->
+  <div class="modal-overlay" id="calendar-modal" onclick="closeCalendarOnOverlay(event)">
+    <div class="modal-box">
+      <button class="modal-close" onclick="closeCalendarModal()">✕ 閉じる</button>
+      <div class="modal-title">📅 年間カレンダー（日の出・日の入り方位）</div>
+      <div id="calendar-content" style="overflow-x:auto;"></div>
+    </div>
+  </div>
+
+  <!-- フッター -->
+  <footer id="footer">
+    <div class="footer-copyright">
+      © Sola-Michi map since 2026.03.20 著作・サービス：す←さん
+    </div>
+    <div class="footer-counter">
+      <div>
+        <span class="counter-label" data-i18n="counter_total">TOTAL</span><br>
+        <img class="counter-img"
+          src="https://counter1.fc2.com/counter_img.php?id=89254054&side=1&no=4&bg=ffffff&fg=000000&type=0&count=true&width=90&height=22&charset=UTF-8&md=0&style=0"
+          alt="fc2 counter"
+          onerror="this.style.display='none'">
+      </div>
+      <div>
+        <span class="counter-label" data-i18n="counter_online">ONLINE</span><br>
+        <img class="counter-img"
+          src="https://counter1.fc2.com/counter_img.php?id=89254054&side=0&no=4&bg=ffffff&fg=000000&type=0&count=true&width=90&height=22&charset=UTF-8&md=0&style=0"
+          alt="fc2 online counter"
+          onerror="this.style.display='none'">
+      </div>
+    </div>
+    <div class="sns-buttons">
+      <a href="#" class="sns-btn twitter" id="share-twitter" target="_blank" rel="noopener">
+        <i class="fa-brands fa-x-twitter"></i> X でシェア
+      </a>
+      <a href="https://www.instagram.com/" class="sns-btn instagram" target="_blank" rel="noopener">
+        <i class="fa-brands fa-instagram"></i> Instagram
+      </a>
+    </div>
+  </footer>
+
+</div><!-- /main-container -->
+
+
+<script>
+/* ============================================================
+   多言語辞書
+============================================================ */
+const i18n = {
+  ja: {
+    title: "ソラミチ マップ",
+    naming_title: "「ソラミチ」について",
+    naming_body: `<strong>「ソラミチ」の名前について</strong><br><br>
+🌤️ <strong>ソラ（空 × Solar）</strong><br>
+「空」の様子と、太陽の位置情報を掛け合わせています。<br><br>
+🌕 <strong>ミチ（道 × 満ち）</strong><br>
+太陽や月の軌道である「道」と、月の「満ち欠け」を掛け合わせています。<br><br>
+これらを合わせ、指定した日時の空の状態を「導く」ためのマップです。`,
+    disclaimer_title: "⚠️ 免責事項",
+    disclaimer_body: "本ツールが提供する太陽・月の位置情報および天気予報は参考値です。実際の撮影においては現地の状況を必ずご確認ください。計算結果の正確性・完全性を保証するものではなく、利用によって生じた損害について作成者は一切の責任を負いません。",
+    control_title: "📍 コントロールパネル",
+    label_datetime: "日時",
+    label_focal: "焦点距離（35mm換算）",
+    label_direction: "カメラ向き（方位角）",
+    label_display: "表示切替",
+    chk_sun: "太陽（現在）",
+    chk_sunrise: "日の出",
+    chk_sunset: "日の入り",
+    chk_moon: "月",
+    chk_camera: "画角",
+    coords_hint: "地図をクリックまたは長押しで地点を選択",
+    map_hint: "地図をクリックして地点を選択してください",
+    label_mapstyle: "地図スタイル",
+    tile_light: "ライト",
+    tile_dark: "ダーク",
+    tile_gsi: "国土地理院",
+    card_sun_title: "太陽情報",
+    azimuth: "方位角",
+    altitude: "高度",
+    sunrise: "日の出",
+    sunset: "日の入り",
+    golden_hour: "ゴールデンアワー",
+    blue_hour: "ブルーアワー",
+    card_moon_title: "月情報",
+    moon_phase: "月齢フェーズ",
+    illumination: "輝面比",
+    moonrise: "月の出",
+    moonset: "月の入り",
+    card_weather_title: "天気予報",
+    weather_date: "対象日",
+    weather_area: "エリア",
+    hourly_title: "前後5時間の予報",
+    weather_condition: "天気（日次）",
+    weather_temp_max: "最高気温",
+    weather_temp_min: "最低気温",
+    weather_precip: "降水量",
+    weather_wind: "風速",
+    weather_cloud: "雲量",
+    counter_total: "TOTAL",
+    counter_online: "ONLINE",
+    out_of_range: "範囲外（7日以内のみ対応）",
+    loading_weather: "取得中...",
+    no_location: "地点未選択",
+    below_horizon: "地平線以下",
+    north: "北", northeast: "北東", east: "東", southeast: "南東",
+    south: "南", southwest: "南西", west: "西", northwest: "北西",
+    moon_phases: ["新月","三日月","上弦","十三夜月","満月","十六夜月","下弦","有明月"],
+    sun_label_rise: "日の出", sun_label_set: "日の入り",
+    sun_label_noon: "南中", moon_label: "月",
+    camera_label: "カメラ向き",
+    chk_frame: "構図枠",
+    chk_moonrise: "月の出/入り方位",
+    chk_buildings: "周辺建物",
+    label_search: "住所・スポット検索",
+    btn_search: "🔍 検索",
+    label_compare_focal: "比較用焦点距離",
+    compare_fov_hint: "「比較画角」にチェックで表示",
+    chk_compare_fov: "比較画角",
+    label_tools: "ツール",
+    btn_calendar: "📅 年間カレンダー",
+    btn_terrain: "🗻 断面図モード",
+    tab_bookmarks: "📌 ブックマーク",
+    tab_records: "📷 撮影記録",
+    btn_save_bookmark: "📌 現在地点を保存",
+    btn_clear_route: "🗑️ ルートをクリア",
+    bookmark_name_hint: "場所名（任意）:",
+    bookmark_memo_hint: "メモ（任意）:",
+    btn_save_record: "📷 撮影記録を保存",
+    record_memo_hint: "メモ（任意）:",
+    flare_low: "✅ フレアリスク低",
+    flare_mid: "🟡 リムフレアの可能性",
+    flare_high: "⚠️ 直射フレアの恐れあり",
+    fog_low: "✅ 霧リスク低",
+    fog_mid: "🌁 靄の可能性あり",
+    fog_high: "🌫️ 霧の発生リスク高",
+    best_shot_title: "📸 ベストショット時刻",
+    no_best_shot: "地点・日時を選択してください",
+    calendar_title: "📅 年間カレンダー（日の出・日の入り方位）",
+    moonrise_line: "月の出",
+    moonset_line: "月の入り",
+  },
+  en: {
+    title: "Sola-Michi Map",
+    naming_title: "About \"Sola-Michi\"",
+    naming_body: `<strong>About the Name "Sola-Michi"</strong><br><br>
+🌤️ <strong>Sola (空 Sky × Solar)</strong><br>
+A blend of "空" (sky/sora) and Solar — combining the state of the sky with the sun's position.<br><br>
+🌕 <strong>Michi (道 Path × 満ち Waxing)</strong><br>
+A blend of "道" (path/michi), the orbital path of the sun and moon, with "満ち" (michi), the waxing of the moon.<br><br>
+Together, this is a map that <em>guides</em> you through the state of the sky at any given date and time.`,
+    disclaimer_title: "⚠️ Disclaimer",
+    disclaimer_body: "The sun/moon positions and weather forecasts provided by this tool are for reference only. Always verify local conditions before shooting. The creator assumes no responsibility for any damages arising from use of this tool.",
+    control_title: "📍 Control Panel",
+    label_datetime: "Date & Time",
+    label_focal: "Focal Length (35mm equiv.)",
+    label_direction: "Camera Direction (Azimuth)",
+    label_display: "Display Toggle",
+    chk_sun: "Sun (now)",
+    chk_sunrise: "Sunrise",
+    chk_sunset: "Sunset",
+    chk_moon: "Moon",
+    chk_camera: "FOV",
+    coords_hint: "Click or long-press on map to select a point",
+    map_hint: "Click on the map to select a location",
+    label_mapstyle: "Map Style",
+    tile_light: "Light",
+    tile_dark: "Dark",
+    tile_gsi: "GSI (Japan)",
+    card_sun_title: "Sun Info",
+    azimuth: "Azimuth",
+    altitude: "Altitude",
+    sunrise: "Sunrise",
+    sunset: "Sunset",
+    golden_hour: "Golden Hour",
+    blue_hour: "Blue Hour",
+    card_moon_title: "Moon Info",
+    moon_phase: "Moon Phase",
+    illumination: "Illumination",
+    moonrise: "Moonrise",
+    moonset: "Moonset",
+    card_weather_title: "Weather Forecast",
+    weather_date: "Target Date",
+    weather_area: "Area",
+    hourly_title: "±5 Hour Forecast",
+    weather_condition: "Condition (daily)",
+    weather_temp_max: "Max Temp",
+    weather_temp_min: "Min Temp",
+    weather_precip: "Precipitation",
+    weather_wind: "Wind Speed",
+    weather_cloud: "Cloud Cover",
+    counter_total: "TOTAL",
+    counter_online: "ONLINE",
+    out_of_range: "Out of range (within 7 days only)",
+    loading_weather: "Loading...",
+    no_location: "No location selected",
+    below_horizon: "Below horizon",
+    north: "N", northeast: "NE", east: "E", southeast: "SE",
+    south: "S", southwest: "SW", west: "W", northwest: "NW",
+    moon_phases: ["New Moon","Waxing Crescent","First Quarter","Waxing Gibbous","Full Moon","Waning Gibbous","Last Quarter","Waning Crescent"],
+    sun_label_rise: "Sunrise", sun_label_set: "Sunset",
+    sun_label_noon: "Solar Noon", moon_label: "Moon",
+    camera_label: "Camera",
+    chk_frame: "Frame",
+    chk_moonrise: "Moonrise/set Dir.",
+    chk_buildings: "Buildings",
+    label_search: "Address / Spot Search",
+    btn_search: "🔍 Search",
+    label_compare_focal: "Compare Focal Lengths",
+    compare_fov_hint: "Check \"Compare FOV\" to show",
+    chk_compare_fov: "Compare FOV",
+    label_tools: "Tools",
+    btn_calendar: "📅 Annual Calendar",
+    btn_terrain: "🗻 Terrain Profile",
+    tab_bookmarks: "📌 Bookmarks",
+    tab_records: "📷 Shot Records",
+    btn_save_bookmark: "📌 Save Location",
+    btn_clear_route: "🗑️ Clear Route",
+    bookmark_name_hint: "Location name (optional):",
+    bookmark_memo_hint: "Memo (optional):",
+    btn_save_record: "📷 Save Shot Record",
+    record_memo_hint: "Memo (optional):",
+    flare_low: "✅ Flare risk low",
+    flare_mid: "🟡 Rim flare possible",
+    flare_high: "⚠️ Direct flare risk",
+    fog_low: "✅ Fog risk low",
+    fog_mid: "🌁 Mist possible",
+    fog_high: "🌫️ High fog risk",
+    best_shot_title: "📸 Best Shot Times",
+    no_best_shot: "Select a location and date",
+    calendar_title: "📅 Annual Calendar (Sunrise/Sunset Azimuth)",
+    moonrise_line: "Moonrise",
+    moonset_line: "Moonset",
+  }
+};
+
+let currentLang = 'ja';
+let currentLat = null, currentLng = null;
+let map, markerLayer, sunLayer, moonLayer, cameraLayer;
+
+// 新規レイヤー変数
+let compareFovLayer, frameLayer, moonRiseSetLayer, buildingLayer, routeLayer;
+// 断面図モード
+let terrainMode = false, terrainPoints = [];
+// マジックアワータイマー
+let magicHourTimer = null;
+// 建物データキャッシュ
+let buildingCache = null, buildingCacheLat = null, buildingCacheLng = null;
+
+/* ============================================================
+   言語切替
+============================================================ */
+function setLang(lang) {
+  currentLang = lang;
+  document.getElementById('btn-ja').classList.toggle('active', lang === 'ja');
+  document.getElementById('btn-en').classList.toggle('active', lang === 'en');
+
+  const t = i18n[lang];
+  document.querySelectorAll('[data-i18n]').forEach(el => {
+    const key = el.getAttribute('data-i18n');
+    if (t[key] !== undefined) el.innerHTML = t[key];
+  });
+
+  // Xシェアボタンのラベル更新
+  document.querySelector('.sns-btn.twitter').innerHTML =
+    `<i class="fa-brands fa-x-twitter"></i> ${lang === 'ja' ? 'X でシェア' : 'Share on X'}`;
+
+  updateAll();
+}
+
+function t(key) {
+  return i18n[currentLang][key] || key;
+}
+
+/* ============================================================
+   折りたたみ
+============================================================ */
+function toggleCollapse(header) {
+  const body = header.nextElementSibling;
+  const arrow = header.querySelector('.collapsible-arrow');
+  body.classList.toggle('open');
+  arrow.classList.toggle('open');
+}
+
+/* ============================================================
+   日時初期値のセット
+============================================================ */
+function initDatetime() {
+  const now = new Date();
+  // datetime-local 用フォーマット（ローカル時刻）
+  const pad = n => String(n).padStart(2, '0');
+  const str = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  document.getElementById('date-input').value = str;
+}
+
+/* ============================================================
+   地図初期化
+============================================================ */
+let currentTileLayer = null;
+let currentMapStyle = 'light';
+
+const TILE_DEFS = {
+  light: {
+    url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    attribution: '&copy; <a href="https://carto.com/" target="_blank">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>',
+    maxZoom: 19
+  },
+  dark: {
+    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
+    attribution: '&copy; <a href="https://carto.com/" target="_blank">CARTO</a> &copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>',
+    maxZoom: 19
+  },
+  gsi: {
+    url: 'https://cyberjapandata.gsi.go.jp/xyz/std/{z}/{x}/{y}.png',
+    attribution: '<a href="https://maps.gsi.go.jp/development/ichiran.html" target="_blank">国土地理院</a>',
+    maxZoom: 18
+  }
+};
+
+function switchTile(key) {
+  if (currentTileLayer) map.removeLayer(currentTileLayer);
+  const def = TILE_DEFS[key];
+  currentTileLayer = L.tileLayer(def.url, { attribution: def.attribution, maxZoom: def.maxZoom });
+  currentTileLayer.addTo(map);
+  // ラベルが地図オーバーレイの上に来るよう最前面へ
+  [markerLayer, sunLayer, moonLayer, cameraLayer, compareFovLayer, frameLayer, moonRiseSetLayer, buildingLayer, routeLayer].forEach(l => l && l.bringToFront && l.bringToFront());
+
+  currentMapStyle = key;
+  if (currentLat !== null) drawAll();
+  document.querySelectorAll('.map-tile-btn').forEach(el => el.classList.remove('active-tile'));
+  const btn = document.getElementById(`tile-${key}`);
+  if (btn) btn.classList.add('active-tile');
+}
+
+function initMap() {
+  map = L.map('map', { zoomControl: true }).setView([35.681, 139.767], 12);
+
+  markerLayer      = L.layerGroup().addTo(map);
+  sunLayer         = L.layerGroup().addTo(map);
+  moonLayer        = L.layerGroup().addTo(map);
+  cameraLayer      = L.layerGroup().addTo(map);
+  compareFovLayer  = L.layerGroup().addTo(map);
+  frameLayer       = L.layerGroup().addTo(map);
+  moonRiseSetLayer = L.layerGroup().addTo(map);
+  buildingLayer    = L.layerGroup().addTo(map);
+  routeLayer       = L.layerGroup().addTo(map);
+
+  // デフォルト：ライトタイル（視認性良好）
+  switchTile('light');
+
+  // クリックで地点選択
+  map.on('click', e => {
+    if (terrainMode) {
+      handleTerrainClick(e.latlng.lat, e.latlng.lng);
+    } else {
+      selectLocation(e.latlng.lat, e.latlng.lng);
+    }
+  });
+
+  // ズームエンドで再描画
+  map.on('zoomend', () => {
+    if (currentLat !== null) drawAll();
+  });
+}
+
+/* ============================================================
+   地点選択
+============================================================ */
+function selectLocation(lat, lng) {
+  currentLat = lat;
+  currentLng = lng;
+
+  markerLayer.clearLayers();
+  const pinIcon = L.divIcon({
+    html: `<div style="
+      width:0;height:0;
+      border-left:10px solid transparent;
+      border-right:10px solid transparent;
+      border-top:28px solid #e53e3e;
+      position:relative;
+      filter:drop-shadow(0 2px 4px rgba(0,0,0,0.5));
+    ">
+      <div style="
+        width:12px;height:12px;
+        background:#fff;
+        border-radius:50%;
+        position:absolute;
+        top:-24px;left:-6px;
+      "></div>
+    </div>`,
+    iconAnchor: [10, 28],
+    className: ''
+  });
+  L.marker([lat, lng], { icon: pinIcon }).addTo(markerLayer);
+
+  const coordText = `📍 ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+  document.getElementById('coords-display').textContent = coordText;
+  document.getElementById('map-hint').style.display = 'none';
+
+  updateXShareUrl();
+  updateAll();
+}
+
+/* ============================================================
+   方位角 → ラインの終点を計算（画面座標ベース・歪みなし）
+============================================================ */
+function azimuthToLatLng(lat, lng, azimuthDeg, pxLength) {
+  const centerPt = map.latLngToContainerPoint([lat, lng]);
+  const azRad = (azimuthDeg * Math.PI) / 180;
+  // 画面座標: 北=上(-y), 東=右(+x) → スクリーン座標に変換
+  const dx = pxLength * Math.sin(azRad);
+  const dy = -pxLength * Math.cos(azRad); // 画面y軸は下が正なので反転
+  const ll = map.containerPointToLatLng(L.point(centerPt.x + dx, centerPt.y + dy));
+  return [ll.lat, ll.lng];
+}
+
+/* ============================================================
+   ラベル付きカスタムマーカー
+============================================================ */
+function createBadgeIcon(emoji, label, color) {
+  const isDark = currentMapStyle === 'dark';
+  const textShadow = isDark
+    ? 'none'
+    : '-1px -1px 0 rgba(0,0,0,0.85), 1px -1px 0 rgba(0,0,0,0.85), -1px 1px 0 rgba(0,0,0,0.85), 1px 1px 0 rgba(0,0,0,0.85), 0 2px 6px rgba(0,0,0,0.9)';
+  const outerShadow = isDark
+    ? '0 0 0 2px rgba(255,255,255,0.4), 0 3px 10px rgba(0,0,0,0.55)'
+    : '0 0 0 1.5px rgba(0,0,0,0.4), 0 3px 10px rgba(0,0,0,0.45)';
+  return L.divIcon({
+    html: `<div style="
+      background:${color};
+      color:#fff;
+      text-shadow:${textShadow};
+      border-radius:20px;
+      padding:4px 10px;
+      font-size:12px;
+      font-weight:800;
+      white-space:nowrap;
+      box-shadow:${outerShadow};
+      display:flex;align-items:center;gap:4px;
+      letter-spacing:0.02em;
+    ">${emoji} ${label}</div>`,
+    iconAnchor: [0, 12],
+    className: ''
+  });
+}
+
+/* 白ハロー付きポリライン（背景に左右されず常に視認できる） */
+function drawHaloLine(layer, pts, color, weight, opts = {}) {
+  // 白い縁取り（ハロー）
+  L.polyline(pts, {
+    color: '#ffffff', weight: weight + 4, opacity: 0.85,
+    dashArray: opts.dashArray || null, lineCap: 'round', lineJoin: 'round'
+  }).addTo(layer);
+  // 本線
+  L.polyline(pts, {
+    color, weight, opacity: opts.opacity || 1,
+    dashArray: opts.dashArray || null, lineCap: 'round', lineJoin: 'round'
+  }).addTo(layer);
+}
+
+/* ============================================================
+   太陽ライン描画
+============================================================ */
+function drawSun(date) {
+  sunLayer.clearLayers();
+  const showSun    = document.getElementById('show-sun').checked;
+  const showRise   = document.getElementById('show-sunrise').checked;
+  const showSet    = document.getElementById('show-sunset').checked;
+  if (!showSun && !showRise && !showSet) return; // 全OFF時のみ早期リターン
+
+  const pos = SunCalc.getPosition(date, currentLat, currentLng);
+  const azDeg = (pos.azimuth * 180 / Math.PI + 180) % 360;
+  const altDeg = pos.altitude * 180 / Math.PI;
+  const times = SunCalc.getTimes(date, currentLat, currentLng);
+
+  // 現在位置ライン（太陽のみ独立チェック）
+  if (showSun && altDeg >= -18) {
+    const endPt = azimuthToLatLng(currentLat, currentLng, azDeg, 140);
+    drawHaloLine(sunLayer, [[currentLat, currentLng], endPt], '#dd6b20', 4, { dashArray: '8,5' });
+    const emoji = altDeg < 0 ? '🌇' : (altDeg < 10 ? '🌅' : '☀️');
+    L.marker(endPt, { icon: createBadgeIcon(emoji, `${azDeg.toFixed(1)}° / ${altDeg.toFixed(1)}°`, '#c05621') })
+      .addTo(sunLayer);
+  }
+
+  // 日の出ライン（独立チェック）
+  if (showRise) {
+    const sunriseAz = SunCalc.getPosition(times.sunrise, currentLat, currentLng);
+    const riseAzDeg = (sunriseAz.azimuth * 180 / Math.PI + 180) % 360;
+    const riseEnd = azimuthToLatLng(currentLat, currentLng, riseAzDeg, 140);
+    drawHaloLine(sunLayer, [[currentLat, currentLng], riseEnd], '#f6a623', 3, { dashArray: '5,7', opacity: 0.85 });
+    L.marker(riseEnd, { icon: createBadgeIcon('🌅', t('sun_label_rise'), '#b7791f') }).addTo(sunLayer);
+  }
+
+  // 日の入りライン（独立チェック）
+  if (showSet) {
+    const sunsetAz = SunCalc.getPosition(times.sunset, currentLat, currentLng);
+    const setAzDeg = (sunsetAz.azimuth * 180 / Math.PI + 180) % 360;
+    const setEnd = azimuthToLatLng(currentLat, currentLng, setAzDeg, 140);
+    drawHaloLine(sunLayer, [[currentLat, currentLng], setEnd], '#e53e3e', 3, { dashArray: '5,7', opacity: 0.85 });
+    L.marker(setEnd, { icon: createBadgeIcon('🌆', t('sun_label_set'), '#c53030') }).addTo(sunLayer);
+  }
+}
+
+/* ============================================================
+   月ライン描画
+============================================================ */
+function drawMoon(date) {
+  moonLayer.clearLayers();
+  if (!document.getElementById('show-moon').checked) return;
+
+  const pos = SunCalc.getMoonPosition(date, currentLat, currentLng);
+  const azDeg = (pos.azimuth * 180 / Math.PI + 180) % 360;
+  const altDeg = pos.altitude * 180 / Math.PI;
+
+  if (altDeg < -5) return;
+
+  const endPt = azimuthToLatLng(currentLat, currentLng, azDeg, 140);
+  drawHaloLine(moonLayer, [[currentLat, currentLng], endPt], '#718096', 4, { dashArray: '8,5' });
+  L.marker(endPt, { icon: createBadgeIcon('🌕', `${azDeg.toFixed(1)}° / ${altDeg.toFixed(1)}°`, '#4a5568') })
+    .addTo(moonLayer);
+}
+
+/* ============================================================
+   カメラ画角扇形描画
+============================================================ */
+function drawCamera(date) {
+  cameraLayer.clearLayers();
+  if (!document.getElementById('show-camera').checked) return;
+
+  const mm = parseFloat(document.getElementById('focal-length').value) || 50;
+  const dirDeg = parseFloat(document.getElementById('camera-direction').value) || 0;
+
+  // 水平FOV計算（35mm判、センサー幅36mm）
+  const fovRad = 2 * Math.atan(36 / (2 * mm));
+  const fovDeg = fovRad * 180 / Math.PI;
+
+  document.getElementById('fov-display').textContent = `FOV: ${fovDeg.toFixed(1)}°`;
+
+  // 扇形の頂点を生成（画面座標ベース：歪みなし）
+  const halfFov = fovDeg / 2;
+  const fanRadiusPx = 200;
+  const steps = 60;
+  const centerPt = map.latLngToContainerPoint([currentLat, currentLng]);
+  const fanPoints = [[currentLat, currentLng]];
+
+  for (let i = 0; i <= steps; i++) {
+    const angleDeg = dirDeg - halfFov + (fovDeg * i / steps);
+    const azRad = (angleDeg * Math.PI) / 180;
+    const dx = fanRadiusPx * Math.sin(azRad);
+    const dy = -fanRadiusPx * Math.cos(azRad);
+    const pt = map.containerPointToLatLng(L.point(centerPt.x + dx, centerPt.y + dy));
+    fanPoints.push([pt.lat, pt.lng]);
+  }
+  fanPoints.push([currentLat, currentLng]);
+
+  L.polygon(fanPoints, {
+    color: '#2b6cb0', fillColor: '#4299e1', fillOpacity: 0.22, weight: 2.5,
+    dashArray: null
+  }).addTo(cameraLayer);
+
+  // 中心線（ハロー付き）
+  const centerEnd = azimuthToLatLng(currentLat, currentLng, dirDeg, 200);
+  drawHaloLine(cameraLayer, [[currentLat, currentLng], centerEnd], '#2b6cb0', 2.5, { dashArray: '6,5', opacity: 0.9 });
+  L.marker(centerEnd, {
+    icon: createBadgeIcon('📷', `${dirDeg}° | ${fovDeg.toFixed(0)}°FOV`, '#2b6cb0')
+  }).addTo(cameraLayer);
+}
+
+/* ============================================================
+   情報カード更新（太陽）
+============================================================ */
+function updateSunCard(date) {
+  const pos   = SunCalc.getPosition(date, currentLat, currentLng);
+  const times = SunCalc.getTimes(date, currentLat, currentLng);
+
+  const azDeg  = (pos.azimuth * 180 / Math.PI + 180) % 360;
+  const altDeg = pos.altitude * 180 / Math.PI;
+
+  const fmt = d => isNaN(d) ? '--' : `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+
+  document.getElementById('sun-azimuth').textContent = `${azDeg.toFixed(1)}° (${getCompassLabel(azDeg)})`;
+  document.getElementById('sun-altitude').textContent =
+    altDeg < -18 ? t('below_horizon') : `${altDeg.toFixed(1)}°`;
+  drawAltitudeGauge('sun-altitude-canvas', altDeg, '#dd6b20');
+  document.getElementById('sun-rise').textContent = fmt(times.sunrise);
+  document.getElementById('sun-set').textContent  = fmt(times.sunset);
+
+  // ゴールデンアワー（日の入り前後1時間）
+  const ghStart = fmt(times.goldenHour);
+  const ghEnd   = fmt(times.goldenHourEnd);
+  document.getElementById('sun-golden').textContent = `${ghEnd} - ${ghStart}`;
+
+  // ブルーアワー（夜明け前・日没後の薄暮）
+  const bhMorn = fmt(times.nauticalDawn);
+  const bhEve  = fmt(times.nauticalDusk);
+  document.getElementById('sun-blue').textContent = `${bhMorn} / ${bhEve}`;
+}
+
+/* ============================================================
+   情報カード更新（月）
+============================================================ */
+function updateMoonCard(date) {
+  const pos   = SunCalc.getMoonPosition(date, currentLat, currentLng);
+  const illum = SunCalc.getMoonIllumination(date);
+  const times = SunCalc.getMoonTimes(date, currentLat, currentLng);
+
+  const azDeg  = (pos.azimuth * 180 / Math.PI + 180) % 360;
+  const altDeg = pos.altitude * 180 / Math.PI;
+
+  document.getElementById('moon-azimuth').textContent = `${azDeg.toFixed(1)}° (${getCompassLabel(azDeg)})`;
+  document.getElementById('moon-altitude').textContent =
+    altDeg < -5 ? t('below_horizon') : `${altDeg.toFixed(1)}°`;
+  drawAltitudeGauge('moon-altitude-canvas', altDeg, '#718096');
+  document.getElementById('moon-illum').textContent = `${(illum.fraction * 100).toFixed(0)}%`;
+
+  // 月齢フェーズ
+  const phaseIdx = Math.round(illum.phase * 7.99);
+  const phases = t('moon_phases');
+  document.getElementById('moon-phase').textContent = phases[Math.min(phaseIdx, 7)];
+
+  // 月の出/入り
+  const fmt = d => d && !isNaN(d) ? `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}` : '--';
+  document.getElementById('moon-rise').textContent = fmt(times.rise);
+  document.getElementById('moon-set').textContent  = fmt(times.set);
+
+  // 月齢グラフィック更新
+  updateMoonGraphic(illum.fraction, illum.phase);
+}
+
+/* ============================================================
+   月齢グラフィック（Canvas描画・正確な満ち欠け）
+   - waxing（上弦側）: 右が光る
+   - waning（下弦側）: 左が光る
+   - 半月（fraction≈0.5）: 垂直に半分
+   - 三日月（fraction≈0.1）: 細い弧
+============================================================ */
+function updateMoonGraphic(fraction, phase) {
+  const canvas = document.getElementById('moon-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const size = canvas.width;
+  const cx = size / 2, cy = size / 2;
+  const r = size / 2 - 2;
+
+  ctx.clearRect(0, 0, size, size);
+
+  const isWaxing = phase < 0.5;
+  const DARK  = '#1a202c';
+  const LIGHT = '#ffd700';
+
+  // クリップ：円形に限定
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+  ctx.clip();
+
+  // ①ベース：暗い円（新月状態）
+  ctx.fillStyle = DARK;
+  ctx.fillRect(0, 0, size, size);
+
+  if (isWaxing) {
+    // === 上弦期（光は右側） ===
+    // 右半円を光らせる
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, -Math.PI / 2, Math.PI / 2, false); // 時計回りで右半円
+    ctx.closePath();
+    ctx.fillStyle = LIGHT;
+    ctx.fill();
+
+    // 楕円で微調整
+    const semiX = r * Math.abs(1 - 2 * fraction); // fraction=0→r(三日月), 0.5→0(半月), 1→r(満月)
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, semiX, r, 0, 0, 2 * Math.PI);
+    if (fraction < 0.5) {
+      // 三日月〜半月：暗い楕円で右半円を削る
+      ctx.fillStyle = DARK;
+    } else {
+      // 半月〜満月：明るい楕円で左半円を足す
+      ctx.fillStyle = LIGHT;
+    }
+    ctx.fill();
+
+  } else {
+    // === 下弦期（光は左側） ===
+    // 左半円を光らせる
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, Math.PI / 2, 3 * Math.PI / 2, false); // 時計回りで左半円
+    ctx.closePath();
+    ctx.fillStyle = LIGHT;
+    ctx.fill();
+
+    const semiX = r * Math.abs(1 - 2 * fraction);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, semiX, r, 0, 0, 2 * Math.PI);
+    if (fraction < 0.5) {
+      // 三日月〜半月：暗い楕円で左半円を削る
+      ctx.fillStyle = DARK;
+    } else {
+      // 半月〜満月：明るい楕円で右半円を足す
+      ctx.fillStyle = LIGHT;
+    }
+    ctx.fill();
+  }
+
+  ctx.restore();
+
+  // ボーダー
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+  ctx.strokeStyle = '#718096';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+/* ============================================================
+   高度ゲージ（Canvas）
+   - baseY: キャンバス底部が地平線
+   - 右側から上にかけてドームアーク
+   - 高度 0°=右端, 90°=頂上
+============================================================ */
+function drawAltitudeGauge(canvasId, altDeg, color) {
+  const canvas = document.getElementById(canvasId);
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.offsetWidth || canvas.width;
+  const H = 80;
+  canvas.width = W;
+  canvas.height = H;
+  ctx.clearRect(0, 0, W, H);
+
+  const cx = W / 2;
+  const baseY = H - 14; // 地平線のy座標
+  const r = baseY - 8;  // ドームの半径
+
+  // 空のグラデーション（ドーム内）
+  const skyGrad = ctx.createLinearGradient(0, 8, 0, baseY);
+  skyGrad.addColorStop(0, 'rgba(147,197,253,0.18)');
+  skyGrad.addColorStop(1, 'rgba(147,197,253,0.03)');
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(cx - r, baseY);
+  ctx.arc(cx, baseY, r, Math.PI, 0, true); // ドームを反時計回りで描画
+  ctx.closePath();
+  ctx.fillStyle = skyGrad;
+  ctx.fill();
+  ctx.restore();
+
+  // 補助円弧 (30°, 60°)
+  [30, 60].forEach(a => {
+    ctx.beginPath();
+    ctx.arc(cx, baseY, r * (a / 90), Math.PI, 0, true);
+    ctx.strokeStyle = 'rgba(160,174,192,0.25)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // 角度ラベル
+    ctx.fillStyle = 'rgba(160,174,192,0.8)';
+    ctx.font = '8px sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${a}°`, cx + r * (a / 90) + 2, baseY + 1);
+  });
+
+  // ドームの外枠
+  ctx.beginPath();
+  ctx.arc(cx, baseY, r, Math.PI, 0, true);
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 地平線
+  ctx.beginPath();
+  ctx.moveTo(cx - r - 6, baseY);
+  ctx.lineTo(cx + r + 6, baseY);
+  ctx.strokeStyle = '#a0aec0';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 地平線ラベル
+  ctx.fillStyle = '#a0aec0';
+  ctx.font = '8px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(currentLang === 'ja' ? '地平線' : 'Horizon', cx, baseY + 12);
+
+  // 現在の高度の位置を計算
+  // altDeg=0 → 右端 (cx+r, baseY), altDeg=90 → 頂上 (cx, baseY-r)
+  const altRad = Math.min(Math.max(altDeg, -30), 90) * Math.PI / 180;
+  const dotX = cx + r * Math.cos(altRad);
+  const dotY = baseY - r * Math.sin(altRad);
+
+  // 高度の弧（地平線0°から現在高度まで色付き）
+  if (altDeg >= 0) {
+    ctx.beginPath();
+    // canvas角度: 0=右端, -π/2=上端, π=左端
+    // altDeg=0 → canvas角度 0, altDeg=90 → canvas角度 -π/2
+    ctx.arc(cx, baseY, r, 0, -altRad, true);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 3;
+    ctx.globalAlpha = 0.7;
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+
+  // 中心から現在位置へのライン
+  ctx.beginPath();
+  ctx.moveTo(cx, baseY);
+  ctx.lineTo(dotX, dotY);
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.globalAlpha = 0.45;
+  ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // ドット
+  ctx.beginPath();
+  ctx.arc(dotX, dotY, 6, 0, 2 * Math.PI);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.strokeStyle = '#fff';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+
+  // 高度テキスト（ドット近傍）
+  ctx.fillStyle = color;
+  ctx.font = 'bold 10px sans-serif';
+  ctx.textAlign = dotX > cx ? 'left' : 'right';
+  const labelX = dotX > cx ? dotX + 9 : dotX - 9;
+  const labelY = Math.max(12, dotY - 4);
+  ctx.fillText(`${altDeg.toFixed(1)}°`, labelX, labelY);
+
+  // 地平線以下の強調表示
+  if (altDeg < 0) {
+    ctx.fillStyle = 'rgba(160,174,192,0.15)';
+    ctx.fillRect(0, baseY, W, H - baseY);
+    ctx.fillStyle = '#718096';
+    ctx.font = 'bold 9px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(currentLang === 'ja' ? `地平線以下 ${altDeg.toFixed(1)}°` : `Below horizon ${altDeg.toFixed(1)}°`, cx, baseY - 4);
+  }
+}
+
+/* ============================================================
+   逆ジオコーディング（Nominatim）
+============================================================ */
+let geocodeCache = {};
+async function fetchLocationName(lat, lng) {
+  const key = `${lat.toFixed(3)},${lng.toFixed(3)}`;
+  if (geocodeCache[key]) return geocodeCache[key];
+  try {
+    const url = `https://nominatim.openstreetmap.org/reverse?lat=${lat}&lon=${lng}&format=json&accept-language=${currentLang === 'ja' ? 'ja' : 'en'}`;
+    const res = await fetch(url, { headers: { 'Accept-Language': currentLang === 'ja' ? 'ja' : 'en' } });
+    const data = await res.json();
+    const a = data.address || {};
+    const parts = [];
+    if (a.state)        parts.push(a.state);
+    if (a.city)         parts.push(a.city);
+    else if (a.town)    parts.push(a.town);
+    else if (a.village) parts.push(a.village);
+    const name = parts.join(' ') || data.display_name?.split(',')[0] || '--';
+    geocodeCache[key] = name;
+    return name;
+  } catch {
+    return '--';
+  }
+}
+
+/* ============================================================
+   天気予報取得
+============================================================ */
+async function fetchWeather(lat, lng, targetDate) {
+  const today = new Date();
+  today.setHours(0,0,0,0);
+  const target = new Date(targetDate);
+  target.setHours(0,0,0,0);
+  const diffDays = Math.round((target - today) / (1000*60*60*24));
+
+  if (diffDays < 0 || diffDays > 6) {
+    setWeatherOutOfRange();
+    return;
+  }
+
+  document.getElementById('weather-condition').textContent = t('loading_weather');
+  document.getElementById('weather-area').textContent = '...';
+
+  // 逆ジオコーディング（エリア名）
+  fetchLocationName(lat, lng).then(name => {
+    document.getElementById('weather-area').textContent = name;
+  });
+
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}` +
+      `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,cloud_cover_mean` +
+      `&hourly=temperature_2m,weather_code,precipitation_probability,cloud_cover,wind_speed_10m,dew_point_2m` +
+      `&timezone=auto&forecast_days=7`;
+    let res, data;
+    try {
+      res = await fetch(url);
+    } catch(netErr) {
+      document.getElementById('weather-condition').textContent = `通信エラー: ${netErr.message}`;
+      return;
+    }
+    if (!res.ok) {
+      document.getElementById('weather-condition').textContent = `HTTPエラー: ${res.status}`;
+      return;
+    }
+    try {
+      data = await res.json();
+    } catch(jsonErr) {
+      document.getElementById('weather-condition').textContent = `JSONエラー: ${jsonErr.message}`;
+      return;
+    }
+    if (data.error) {
+      document.getElementById('weather-condition').textContent = `APIエラー: ${data.reason}`;
+      return;
+    }
+
+    // ローカル時刻の日付文字列（toISOStringはUTCになるためバグるので注意）
+    const pad = n => String(n).padStart(2, '0');
+    const targetStr = `${target.getFullYear()}-${pad(target.getMonth()+1)}-${pad(target.getDate())}`;
+    const idx = data.daily.time.indexOf(targetStr);
+
+    if (idx === -1) { setWeatherOutOfRange(); return; }
+
+    const wmoCode = data.daily.weather_code[idx];
+    const condition = wmoCodeToDescription(wmoCode);
+    document.getElementById('weather-date').textContent      = targetStr;
+    document.getElementById('weather-condition').textContent = condition;
+    document.getElementById('weather-temp-max').textContent  = `${data.daily.temperature_2m_max[idx]}°C`;
+    document.getElementById('weather-temp-min').textContent  = `${data.daily.temperature_2m_min[idx]}°C`;
+    document.getElementById('weather-precip').textContent    = `${data.daily.precipitation_sum[idx]} mm`;
+    document.getElementById('weather-wind').textContent      = `${data.daily.wind_speed_10m_max[idx]} km/h`;
+    document.getElementById('weather-cloud').textContent     = `${data.daily.cloud_cover_mean[idx]}%`;
+
+    // 時間別天気（対象時刻の前後5時間）
+    renderHourlyWeather(data.hourly, targetDate);
+
+    // 霧リスク計算（機能11）: 対象時刻に最も近い時間帯の気温・露点温度
+    try {
+      const pad2 = n => String(n).padStart(2,'0');
+      const tgt  = new Date(targetDate);
+      const tgtH = `${tgt.getFullYear()}-${pad2(tgt.getMonth()+1)}-${pad2(tgt.getDate())}T${pad2(tgt.getHours())}:00`;
+      let hi = data.hourly.time.indexOf(tgtH);
+      if (hi === -1) {
+        const ms = tgt.getTime(); let md = Infinity;
+        data.hourly.time.forEach((tm, i) => {
+          const d = Math.abs(new Date(tm).getTime() - ms);
+          if (d < md) { md = d; hi = i; }
+        });
+      }
+      const temp = data.hourly.temperature_2m[hi];
+      const dew  = data.hourly.dew_point_2m ? data.hourly.dew_point_2m[hi] : null;
+      updateFogRisk(temp, dew);
+    } catch {}
+  } catch(e) {
+    document.getElementById('weather-condition').textContent = `処理エラー: ${e.message}`;
+  }
+}
+
+/* 時間別天気レンダリング */
+function renderHourlyWeather(hourly, targetDate) {
+  const pad = n => String(n).padStart(2, '0');
+  const target = new Date(targetDate);
+  const targetHourStr = `${target.getFullYear()}-${pad(target.getMonth()+1)}-${pad(target.getDate())}T${pad(target.getHours())}:00`;
+
+  let centerIdx = hourly.time.indexOf(targetHourStr);
+  if (centerIdx === -1) {
+    // 最も近い時間を探す
+    const targetMs = target.getTime();
+    let minDiff = Infinity;
+    hourly.time.forEach((t, i) => {
+      const diff = Math.abs(new Date(t).getTime() - targetMs);
+      if (diff < minDiff) { minDiff = diff; centerIdx = i; }
+    });
+  }
+  if (centerIdx === -1) return;
+
+  const container = document.getElementById('hourly-weather-table');
+  container.innerHTML = '';
+
+  for (let offset = -5; offset <= 5; offset++) {
+    const i = centerIdx + offset;
+    if (i < 0 || i >= hourly.time.length) {
+      const col = document.createElement('div');
+      col.className = 'hourly-col';
+      col.innerHTML = '<div class="hourly-time">--</div><div class="hourly-icon">--</div>';
+      container.appendChild(col);
+      continue;
+    }
+
+    const timeStr = hourly.time[i]; // "YYYY-MM-DDTHH:00"
+    const hour = timeStr.slice(11, 13);
+    const wmo = hourly.weather_code[i];
+    const temp = hourly.temperature_2m[i];
+    const precip = hourly.precipitation_probability[i];
+
+    const col = document.createElement('div');
+    col.className = 'hourly-col';
+    const isNow = offset === 0;
+    col.innerHTML = `
+      <div class="hourly-time ${isNow ? 'now' : ''}">${hour}時</div>
+      <div class="hourly-icon">${wmoToEmoji(wmo)}</div>
+      <div class="hourly-temp">${temp !== null ? Math.round(temp) + '°' : '--'}</div>
+      <div class="hourly-precip">${precip !== null ? precip + '%' : '--'}</div>
+    `;
+    if (isNow) col.style.background = '#ebf4ff';
+    col.style.borderRadius = '6px';
+    col.style.padding = '2px 1px';
+    container.appendChild(col);
+  }
+}
+
+/* WMOコード → 天気絵文字 */
+function wmoToEmoji(code) {
+  if (code === 0)  return '☀️';
+  if (code <= 2)   return '🌤️';
+  if (code === 3)  return '☁️';
+  if (code <= 48)  return '🌫️';
+  if (code <= 55)  return '🌦️';
+  if (code <= 65)  return '🌧️';
+  if (code <= 75)  return '🌨️';
+  if (code <= 82)  return '🌦️';
+  if (code <= 99)  return '⛈️';
+  return '❓';
+}
+
+function setWeatherOutOfRange() {
+  ['weather-date','weather-area','weather-condition','weather-temp-max','weather-temp-min',
+   'weather-precip','weather-wind','weather-cloud'].forEach(id => {
+    document.getElementById(id).textContent = '--';
+  });
+  document.getElementById('weather-condition').textContent = t('out_of_range');
+  document.getElementById('hourly-weather-table').innerHTML =
+    `<div style="color:#a0aec0;font-size:0.75rem;grid-column:1/-1;text-align:center;padding:4px 0;">${t('out_of_range')}</div>`;
+}
+
+/* WMOコード → 天気説明 */
+function wmoCodeToDescription(code) {
+  const map = {
+    0: currentLang==='ja'?'快晴':'Clear sky',
+    1: currentLang==='ja'?'ほぼ快晴':'Mainly clear',
+    2: currentLang==='ja'?'一部曇り':'Partly cloudy',
+    3: currentLang==='ja'?'曇り':'Overcast',
+    45: currentLang==='ja'?'霧':'Fog',
+    48: currentLang==='ja'?'着氷性の霧':'Rime fog',
+    51: currentLang==='ja'?'霧雨（弱）':'Light drizzle',
+    53: currentLang==='ja'?'霧雨':'Drizzle',
+    55: currentLang==='ja'?'霧雨（強）':'Dense drizzle',
+    61: currentLang==='ja'?'雨（弱）':'Slight rain',
+    63: currentLang==='ja'?'雨':'Moderate rain',
+    65: currentLang==='ja'?'強雨':'Heavy rain',
+    71: currentLang==='ja'?'雪（弱）':'Slight snow',
+    73: currentLang==='ja'?'雪':'Moderate snow',
+    75: currentLang==='ja'?'大雪':'Heavy snow',
+    80: currentLang==='ja'?'にわか雨（弱）':'Slight showers',
+    81: currentLang==='ja'?'にわか雨':'Moderate showers',
+    82: currentLang==='ja'?'激しいにわか雨':'Violent showers',
+    95: currentLang==='ja'?'雷雨':'Thunderstorm',
+    96: currentLang==='ja'?'雷雨（ひょう）':'Thunderstorm w/ hail',
+    99: currentLang==='ja'?'激しい雷雨（ひょう）':'Heavy thunderstorm w/ hail',
+  };
+  return map[code] || (currentLang==='ja'?`天気コード${code}`:`Code ${code}`);
+}
+
+/* ============================================================
+   方位ラベル
+============================================================ */
+function getCompassLabel(deg) {
+  const dirs = ['north','northeast','east','southeast','south','southwest','west','northwest'];
+  const idx = Math.round(((deg % 360) + 360) % 360 / 45) % 8;
+  return t(dirs[idx]);
+}
+
+/* ============================================================
+   カメラ向きスライダー表示
+============================================================ */
+function updateDirectionDisplay() {
+  const deg = parseInt(document.getElementById('camera-direction').value);
+  document.getElementById('direction-display').textContent = `${deg}° (${getCompassLabel(deg)})`;
+}
+
+/* ============================================================
+   X（Twitter）シェアURL
+============================================================ */
+function updateXShareUrl() {
+  const text = currentLang === 'ja'
+    ? `【ソラミチマップ】${currentLat ? `${currentLat.toFixed(4)}, ${currentLng.toFixed(4)}` : ''} で撮影ポイントを確認中！`
+    : `[Sola-Michi Map] Checking shooting location${currentLat ? ` at ${currentLat.toFixed(4)}, ${currentLng.toFixed(4)}` : ''}!`;
+  const url = `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(location.href)}`;
+  document.getElementById('share-twitter').href = url;
+}
+
+/* ============================================================
+   全更新
+============================================================ */
+function drawAll() {
+  if (currentLat === null) return;
+  const date = new Date(document.getElementById('date-input').value);
+  if (isNaN(date)) return;
+
+  drawSun(date);
+  drawMoon(date);
+  drawCamera(date);
+  drawCompareFov(date);
+  drawMoonRiseSet(date);
+  updateBuildingVisibility();
+}
+
+function updateAll() {
+  if (currentLat === null) return;
+  const date = new Date(document.getElementById('date-input').value);
+  if (isNaN(date)) return;
+
+  updateSunCard(date);
+  updateMoonCard(date);
+  fetchWeather(currentLat, currentLng, date);
+  updateFlareRisk(date);
+  updateBestShot(date);
+  updateMagicHourCountdown(date);
+  drawAll();
+}
+
+/* ============================================================
+   イベントリスナー設定
+============================================================ */
+function setupEvents() {
+  document.getElementById('date-input').addEventListener('change', updateAll);
+  document.getElementById('focal-length').addEventListener('input', () => {
+    const d = new Date(document.getElementById('date-input').value);
+    drawCamera(d);
+    drawCompareFov(d);
+  });
+  document.getElementById('camera-direction').addEventListener('input', () => {
+    updateDirectionDisplay();
+    const d = new Date(document.getElementById('date-input').value);
+    drawCamera(d);
+    drawCompareFov(d);
+  });
+  ['show-sun','show-sunrise','show-sunset','show-moon','show-camera','show-compare-fov','show-moonrise'].forEach(id => {
+    document.getElementById(id).addEventListener('change', drawAll);
+  });
+  document.getElementById('show-buildings').addEventListener('change', () => {
+    if (document.getElementById('show-buildings').checked) {
+      fetchBuildings();
+    } else {
+      buildingLayer.clearLayers();
+    }
+  });
+  document.querySelectorAll('.compare-focal-input').forEach(inp => {
+    inp.addEventListener('input', drawAll);
+  });
+  // URL パラメータ復元（機能14）
+  restoreFromURL();
+}
+
+/* ============================================================
+   機能1: ブックマーク保存（localStorage）
+============================================================ */
+const BOOKMARK_KEY = 'sola-michi-bookmarks';
+const RECORD_KEY   = 'sola-michi-records';
+
+function getBookmarks() {
+  try { return JSON.parse(localStorage.getItem(BOOKMARK_KEY)) || []; } catch { return []; }
+}
+function setBookmarks(arr) { localStorage.setItem(BOOKMARK_KEY, JSON.stringify(arr)); }
+function getRecords() {
+  try { return JSON.parse(localStorage.getItem(RECORD_KEY)) || []; } catch { return []; }
+}
+function setRecords(arr) { localStorage.setItem(RECORD_KEY, JSON.stringify(arr)); }
+
+function saveBookmark() {
+  if (currentLat === null) { showToast('地点を選択してください'); return; }
+  const date  = document.getElementById('date-input').value;
+  const focal = document.getElementById('focal-length').value;
+  const dir   = document.getElementById('camera-direction').value;
+  const name  = document.getElementById('bookmark-name').value.trim();
+  const memo  = document.getElementById('bookmark-memo').value.trim();
+  const coordLabel = `${currentLat.toFixed(4)}, ${currentLng.toFixed(4)}`;
+  const bm = { id: Date.now(), lat: currentLat, lng: currentLng, date, focal, dir, memo,
+    label: name || coordLabel, coord: coordLabel };
+  const arr = getBookmarks();
+  arr.unshift(bm);
+  setBookmarks(arr);
+  renderBookmarks();
+  showToast('ブックマークを保存しました');
+  document.getElementById('bookmark-name').value = '';
+  document.getElementById('bookmark-memo').value = '';
+}
+
+function deleteBookmark(id) {
+  setBookmarks(getBookmarks().filter(b => b.id !== id));
+  renderBookmarks();
+}
+
+function restoreBookmark(bm) {
+  selectLocation(bm.lat, bm.lng);
+  document.getElementById('date-input').value = bm.date;
+  document.getElementById('focal-length').value = bm.focal;
+  document.getElementById('camera-direction').value = bm.dir;
+  updateDirectionDisplay();
+  updateAll();
+}
+
+function renderBookmarks() {
+  const list = document.getElementById('bookmark-list');
+  const arr  = getBookmarks();
+  if (!arr.length) {
+    list.innerHTML = '<div style="color:#a0aec0;font-size:0.8rem;text-align:center;padding:12px;">ブックマークなし</div>';
+    return;
+  }
+  list.innerHTML = arr.map(bm => `
+    <div class="bookmark-item">
+      <div class="bookmark-item-header">
+        <div>
+          <div class="bookmark-item-name">📍 ${bm.label}</div>
+          <div class="bookmark-item-meta">${bm.coord || `${bm.lat.toFixed(4)}, ${bm.lng.toFixed(4)}`}</div>
+          <div class="bookmark-item-meta">${bm.date || ''} | f:${bm.focal}mm | 向き:${bm.dir}°</div>
+          ${bm.memo ? `<div class="bookmark-item-meta">${bm.memo}</div>` : ''}
+        </div>
+      </div>
+      <div class="bookmark-item-actions">
+        <button class="btn-sm" onclick="restoreBookmark(${JSON.stringify(bm).replace(/"/g,'&quot;')})">📍 復元</button>
+        <button class="btn-sm" onclick="searchRoute(${bm.lat},${bm.lng})">🚗 ルート</button>
+        <button class="btn-danger" onclick="deleteBookmark(${bm.id})">削除</button>
+      </div>
+    </div>`).join('');
+}
+
+/* ============================================================
+   住所・スポット検索（Nominatim）
+============================================================ */
+let _searchResults = [];
+
+function searchAddress() {
+  const query = document.getElementById('address-search-input').value.trim();
+  if (!query) return;
+  const resultsEl = document.getElementById('address-search-results');
+  resultsEl.style.display = 'block';
+  resultsEl.innerHTML = '<div style="padding:8px 12px;color:#718096;">検索中...</div>';
+  fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=6&accept-language=ja`, {
+    headers: { 'Accept-Language': 'ja' }
+  })
+  .then(r => r.json())
+  .then(results => {
+    _searchResults = results;
+    if (!results.length) {
+      resultsEl.innerHTML = '<div style="padding:8px 12px;color:#a0aec0;">見つかりませんでした</div>';
+      return;
+    }
+    resultsEl.innerHTML = results.map((r, i) => {
+      const primary = r.display_name.split(',')[0];
+      return `<div data-search-idx="${i}"
+        style="padding:8px 12px;cursor:pointer;border-bottom:1px solid #f0f0f0;"
+        onmouseover="this.style.background='#ebf8ff'" onmouseout="this.style.background=''">
+        <div style="font-weight:600;color:#2d3748;font-size:0.82rem;pointer-events:none;">${primary}</div>
+        <div style="color:#718096;font-size:0.72rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;">${r.display_name}</div>
+      </div>`;
+    }).join('');
+    resultsEl.querySelectorAll('[data-search-idx]').forEach(el => {
+      el.addEventListener('click', () => {
+        const idx = parseInt(el.getAttribute('data-search-idx'));
+        const r = _searchResults[idx];
+        if (!r) return;
+        const lat = parseFloat(r.lat), lng = parseFloat(r.lon);
+        map.setView([lat, lng], 15);
+        currentLat = lat; currentLng = lng;
+        document.getElementById('coords-display').textContent = `📍 ${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+        document.getElementById('address-search-results').style.display = 'none';
+        document.getElementById('address-search-input').value = r.display_name.split(',')[0];
+        updateAll();
+      });
+    });
+  })
+  .catch(() => {
+    resultsEl.innerHTML = '<div style="padding:8px 12px;color:#e53e3e;">検索エラーが発生しました</div>';
+  });
+}
+
+document.addEventListener('click', e => {
+  const panel = document.getElementById('address-search-results');
+  if (!panel) return;
+  const input = document.getElementById('address-search-input');
+  const btn = e.target.closest('button');
+  if (!panel.contains(e.target) && e.target !== input && !(btn && btn.getAttribute('onclick') === 'searchAddress()')) {
+    panel.style.display = 'none';
+  }
+});
+
+/* ============================================================
+   機能15: 撮影記録
+============================================================ */
+function saveRecord() {
+  if (currentLat === null) { showToast('地点を選択してください'); return; }
+  const date   = document.getElementById('date-input').value;
+  const memo   = document.getElementById('record-memo').value.trim();
+  const sunAz  = document.getElementById('sun-azimuth').textContent;
+  const sunAlt = document.getElementById('sun-altitude').textContent;
+  const moonPh = document.getElementById('moon-phase').textContent;
+  const weather= document.getElementById('weather-condition').textContent;
+  const rec = { id: Date.now(), lat: currentLat, lng: currentLng, date, memo,
+    sunAz, sunAlt, moonPh, weather, label: `${currentLat.toFixed(4)}, ${currentLng.toFixed(4)}` };
+  let arr = getRecords();
+  arr.unshift(rec);
+  if (arr.length > 20) arr = arr.slice(0, 20);
+  setRecords(arr);
+  renderRecords();
+  showToast('撮影記録を保存しました');
+  document.getElementById('record-memo').value = '';
+}
+
+function deleteRecord(id) {
+  setRecords(getRecords().filter(r => r.id !== id));
+  renderRecords();
+}
+
+function renderRecords() {
+  const list = document.getElementById('record-list');
+  const arr  = getRecords();
+  if (!arr.length) {
+    list.innerHTML = '<div style="color:#a0aec0;font-size:0.8rem;text-align:center;padding:12px;">撮影記録なし</div>';
+    return;
+  }
+  list.innerHTML = arr.map(r => `
+    <div class="record-item">
+      <div class="bookmark-item-header">
+        <div>
+          <div class="bookmark-item-name">📷 ${r.label}</div>
+          <div class="bookmark-item-meta">${r.date || ''}</div>
+          <div class="bookmark-item-meta">☀️ ${r.sunAz} / ${r.sunAlt} | 🌕 ${r.moonPh} | 🌤️ ${r.weather}</div>
+          ${r.memo ? `<div class="bookmark-item-meta">${r.memo}</div>` : ''}
+        </div>
+      </div>
+      <div class="bookmark-item-actions">
+        <button class="btn-danger" onclick="deleteRecord(${r.id})">削除</button>
+      </div>
+    </div>`).join('');
+}
+
+function switchBookmarkTab(tab) {
+  document.querySelectorAll('.bookmark-tab').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.bookmark-tab-content').forEach(el => el.classList.remove('active'));
+  const tc = document.getElementById(`tab-${tab}`);
+  if (tc) tc.classList.add('active');
+  // アクティブタブのラベルを更新
+  document.querySelectorAll('.bookmark-tab').forEach(el => {
+    const onclk = el.getAttribute('onclick') || '';
+    if (onclk.includes(`'${tab}'`)) el.classList.add('active');
+  });
+}
+
+/* ============================================================
+   機能2: OSRM ルート表示
+============================================================ */
+async function searchRoute(toLat, toLng) {
+  if (currentLat === null) { showToast('現在地を選択してください'); return; }
+  routeLayer.clearLayers();
+  try {
+    const url = `https://router.project-osrm.org/route/v1/driving/${currentLng},${currentLat};${toLng},${toLat}?overview=full&geometries=geojson`;
+    const res  = await fetch(url);
+    const data = await res.json();
+    if (!data.routes || !data.routes.length) { showToast('ルートが見つかりませんでした'); return; }
+    const route    = data.routes[0];
+    const coords   = route.geometry.coordinates.map(c => [c[1], c[0]]);
+    const distKm   = (route.distance / 1000).toFixed(1);
+    const durMin   = Math.round(route.duration / 60);
+    L.polyline(coords, { color: '#38a169', weight: 5, opacity: 0.8 }).addTo(routeLayer)
+      .bindPopup(`🚗 ${distKm} km / 約 ${durMin} 分`).openPopup();
+    document.getElementById('route-clear-btn').style.display = 'inline-block';
+    showToast(`ルート: ${distKm}km / 約${durMin}分`);
+  } catch(e) {
+    showToast('ルート取得失敗');
+  }
+}
+
+function clearRoute() {
+  routeLayer.clearLayers();
+  document.getElementById('route-clear-btn').style.display = 'none';
+}
+
+/* ============================================================
+   機能3: ベストショット時刻
+============================================================ */
+function updateBestShot(date) {
+  const container = document.getElementById('best-shot-list');
+  if (currentLat === null) return;
+  const dirDeg = parseFloat(document.getElementById('camera-direction').value) || 0;
+  const base   = new Date(date);
+  base.setHours(0, 0, 0, 0);
+  const results = [];
+  for (let h = 0; h < 24; h++) {
+    const t = new Date(base.getTime() + h * 3600000);
+    const pos = SunCalc.getPosition(t, currentLat, currentLng);
+    const az  = (pos.azimuth * 180 / Math.PI + 180) % 360;
+    const alt = pos.altitude * 180 / Math.PI;
+    if (alt < -5) continue;
+    let diff = Math.abs(az - dirDeg);
+    if (diff > 180) diff = 360 - diff;
+    results.push({ h, diff, alt });
+  }
+  results.sort((a, b) => a.diff - b.diff);
+  const top3 = results.slice(0, 3);
+  if (!top3.length) {
+    container.innerHTML = `<span style="color:#a0aec0;font-size:0.78rem;">${t('no_best_shot')}</span>`;
+    return;
+  }
+  container.innerHTML = top3.map(r => {
+    const hStr = String(r.h).padStart(2,'0') + ':00';
+    const label = r.diff < 5 ? '◎' : (r.diff < 15 ? '○' : '△');
+    return `<span class="best-shot-item">${label} ${hStr} (差${r.diff.toFixed(0)}°)</span>`;
+  }).join('');
+}
+
+/* ============================================================
+   機能4: マジックアワーカウントダウン
+============================================================ */
+function updateMagicHourCountdown(date) {
+  const now  = new Date();
+  const diff = Math.abs(date - now);
+  const banner = document.getElementById('magic-hour-banner');
+  if (diff > 24 * 3600000) { banner.style.display = 'none'; return; }
+  banner.style.display = 'flex';
+
+  const times = SunCalc.getTimes(date, currentLat, currentLng);
+  const events = [
+    { id: 'cd-sunrise', time: times.sunrise,    label: '日の出' },
+    { id: 'cd-golden',  time: times.goldenHour,  label: 'GH' },
+    { id: 'cd-blue',    time: times.nauticalDusk, label: 'BH' },
+    { id: 'cd-sunset',  time: times.sunset,      label: '日の入り' },
+  ];
+  if (magicHourTimer) clearInterval(magicHourTimer);
+  function tick() {
+    const n = new Date();
+    events.forEach(ev => {
+      const el = document.getElementById(ev.id);
+      if (!el) return;
+      const rem = ev.time - n;
+      if (isNaN(rem)) { el.textContent = '--'; return; }
+      if (rem < 0) { el.textContent = '終了'; return; }
+      const h = Math.floor(rem / 3600000);
+      const m = Math.floor((rem % 3600000) / 60000);
+      const s = Math.floor((rem % 60000) / 1000);
+      el.textContent = h > 0 ? `${h}h${String(m).padStart(2,'0')}m` : `${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    });
+  }
+  tick();
+  magicHourTimer = setInterval(tick, 1000);
+}
+
+/* ============================================================
+   機能5: 年間カレンダー
+============================================================ */
+function openCalendarModal() {
+  if (currentLat === null) { showToast('地点を選択してください'); return; }
+  const modal = document.getElementById('calendar-modal');
+  modal.classList.add('open');
+  renderCalendar();
+}
+function closeCalendarModal() {
+  document.getElementById('calendar-modal').classList.remove('open');
+}
+function closeCalendarOnOverlay(e) {
+  if (e.target === document.getElementById('calendar-modal')) closeCalendarModal();
+}
+function renderCalendar() {
+  const year    = new Date(document.getElementById('date-input').value).getFullYear() || new Date().getFullYear();
+  const today   = new Date();
+  const todayStr = `${today.getFullYear()}-${today.getMonth()}-${today.getDate()}`;
+  const fmt = d => isNaN(d) ? '--' : `${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+
+  let html = `<table id="calendar-table"><thead><tr>
+    <th>月</th><th>日</th>
+    <th>日の出</th><th>日の出方位</th>
+    <th>日の入り</th><th>日の入り方位</th>
+  </tr></thead><tbody>`;
+
+  for (let m = 0; m < 12; m++) {
+    [1, 8, 15, 22].forEach(d => {
+      const dt = new Date(year, m, d);
+      if (dt.getMonth() !== m) return;
+      const times = SunCalc.getTimes(dt, currentLat, currentLng);
+      const riseAz = SunCalc.getPosition(times.sunrise, currentLat, currentLng);
+      const setAz  = SunCalc.getPosition(times.sunset,  currentLat, currentLng);
+      const rDeg = ((riseAz.azimuth * 180 / Math.PI + 180) % 360).toFixed(1);
+      const sDeg = ((setAz.azimuth  * 180 / Math.PI + 180) % 360).toFixed(1);
+      const isToday = dt.getFullYear() === today.getFullYear() && dt.getMonth() === today.getMonth() && dt.getDate() === today.getDate();
+      html += `<tr${isToday ? ' class="today-row"' : ''}>
+        <td>${m+1}月</td><td>${d}日</td>
+        <td>${fmt(times.sunrise)}</td><td>${rDeg}°</td>
+        <td>${fmt(times.sunset)}</td><td>${sDeg}°</td>
+      </tr>`;
+    });
+  }
+  html += '</tbody></table>';
+  document.getElementById('calendar-content').innerHTML = html;
+}
+
+/* ============================================================
+   機能6: 構図フレーム描画
+============================================================ */
+function drawFrame(date) {
+  frameLayer.clearLayers();
+  if (!document.getElementById('show-frame').checked) return;
+  const mm     = parseFloat(document.getElementById('focal-length').value) || 50;
+  const dirDeg = parseFloat(document.getElementById('camera-direction').value) || 0;
+  const aspStr = document.getElementById('aspect-ratio').value;
+  const [aw, ah] = aspStr.split(':').map(Number);
+  const fovRad = 2 * Math.atan(36 / (2 * mm));
+  const hFovDeg = fovRad * 180 / Math.PI;
+  const vFovDeg = hFovDeg * ah / aw;
+  const px = 180, py = px * ah / aw;
+  const dirRad = dirDeg * Math.PI / 180;
+  const center = map.latLngToContainerPoint([currentLat, currentLng]);
+  const corners = [
+    { dx: -px/2, dy: -py/2 }, { dx: px/2, dy: -py/2 },
+    { dx: px/2,  dy: py/2  }, { dx: -px/2, dy: py/2 }
+  ].map(c => {
+    const rx = c.dx * Math.cos(dirRad) - c.dy * Math.sin(dirRad);
+    const ry = c.dx * Math.sin(dirRad) + c.dy * Math.cos(dirRad);
+    return map.containerPointToLatLng(L.point(center.x + rx, center.y + ry));
+  });
+  L.polygon(corners, {
+    color: '#fff', fillColor: '#ffd700', fillOpacity: 0.15, weight: 2
+  }).addTo(frameLayer);
+}
+
+/* ============================================================
+   機能7: 比較用FOV扇形描画
+============================================================ */
+function drawCompareFov(date) {
+  compareFovLayer.clearLayers();
+  if (!document.getElementById('show-compare-fov').checked) return;
+  const dirDeg  = parseFloat(document.getElementById('camera-direction').value) || 0;
+  const colors  = ['#38a169', '#805ad5'];
+  const inputs  = document.querySelectorAll('.compare-focal-input');
+  inputs.forEach((inp, idx) => {
+    const mm = parseFloat(inp.value);
+    if (!mm || mm < 8) return;
+    const fovRad = 2 * Math.atan(36 / (2 * mm));
+    const fovDeg = fovRad * 180 / Math.PI;
+    const halfFov = fovDeg / 2;
+    const fanPx = 200, steps = 60;
+    const center = map.latLngToContainerPoint([currentLat, currentLng]);
+    const pts = [[currentLat, currentLng]];
+    for (let i = 0; i <= steps; i++) {
+      const ang = dirDeg - halfFov + (fovDeg * i / steps);
+      const rad = ang * Math.PI / 180;
+      const pt  = map.containerPointToLatLng(L.point(center.x + fanPx * Math.sin(rad), center.y - fanPx * Math.cos(rad)));
+      pts.push([pt.lat, pt.lng]);
+    }
+    pts.push([currentLat, currentLng]);
+    L.polygon(pts, { color: colors[idx], fillColor: colors[idx], fillOpacity: 0.15, weight: 2 }).addTo(compareFovLayer);
+  });
+}
+
+/* ============================================================
+   機能8: レンズフレア予測
+============================================================ */
+function updateFlareRisk(date) {
+  if (currentLat === null) return;
+  const pos   = SunCalc.getPosition(date, currentLat, currentLng);
+  const sunAz = (pos.azimuth * 180 / Math.PI + 180) % 360;
+  const sunAlt = pos.altitude * 180 / Math.PI;
+  const dirDeg = parseFloat(document.getElementById('camera-direction').value) || 0;
+  const mm     = parseFloat(document.getElementById('focal-length').value) || 50;
+  const fovDeg = 2 * Math.atan(36 / (2 * mm)) * 180 / Math.PI;
+  let diff = Math.abs(sunAz - dirDeg);
+  if (diff > 180) diff = 360 - diff;
+  const el = document.getElementById('flare-risk');
+  if (sunAlt < -5) {
+    el.className = 'low'; el.textContent = t('flare_low'); return;
+  }
+  if (diff < fovDeg / 2) {
+    el.className = 'high'; el.textContent = t('flare_high');
+  } else if (diff < fovDeg * 0.75) {
+    el.className = 'mid'; el.textContent = t('flare_mid');
+  } else {
+    el.className = 'low'; el.textContent = t('flare_low');
+  }
+}
+
+/* ============================================================
+   機能9: 地形断面図
+============================================================ */
+function toggleTerrainMode() {
+  terrainMode = !terrainMode;
+  terrainPoints = [];
+  const btn = document.getElementById('terrain-mode-btn');
+  const wrap = document.getElementById('terrain-canvas-wrap');
+  if (terrainMode) {
+    btn.classList.add('active');
+    wrap.style.display = 'block';
+    document.getElementById('terrain-info').textContent = '地図上で1点目をクリックしてください';
+    map.getContainer().style.cursor = 'crosshair';
+  } else {
+    btn.classList.remove('active');
+    map.getContainer().style.cursor = '';
+  }
+}
+
+async function handleTerrainClick(lat, lng) {
+  terrainPoints.push({ lat, lng });
+  L.circleMarker([lat, lng], { radius: 5, color: '#667eea', fillColor: '#fff', fillOpacity: 1, weight: 2 }).addTo(markerLayer);
+
+  if (terrainPoints.length === 1) {
+    document.getElementById('terrain-info').textContent = '2点目をクリックしてください';
+  } else if (terrainPoints.length === 2) {
+    terrainMode = false;
+    document.getElementById('terrain-mode-btn').classList.remove('active');
+    map.getContainer().style.cursor = '';
+    document.getElementById('terrain-info').textContent = '断面図を取得中...';
+    await fetchTerrainProfile();
+    terrainPoints = [];
+  }
+}
+
+async function fetchTerrainProfile() {
+  const p1 = terrainPoints[0], p2 = terrainPoints[1];
+  const n  = 10;
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const ratio = i / n;
+    pts.push({ lat: p1.lat + (p2.lat - p1.lat) * ratio, lng: p1.lng + (p2.lng - p1.lng) * ratio });
+  }
+  try {
+    const elevs = await Promise.all(pts.map(async p => {
+      try {
+        const url = `https://cyberjapandata2.gsi.go.jp/general/dem/scripts/getelevation.php?lon=${p.lng}&lat=${p.lat}&outtype=JSON`;
+        const res = await fetch(url);
+        const data = await res.json();
+        return data.elevation ?? 0;
+      } catch { return 0; }
+    }));
+    drawTerrainProfile(elevs);
+    document.getElementById('terrain-info').textContent = `断面図: ${pts.length}点取得完了`;
+  } catch {
+    document.getElementById('terrain-info').textContent = '断面図の取得に失敗しました';
+  }
+}
+
+function drawTerrainProfile(elevs) {
+  const canvas = document.getElementById('terrain-canvas');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.offsetWidth || 800, H = 160;
+  canvas.width = W; canvas.height = H;
+  ctx.clearRect(0, 0, W, H);
+  const min = Math.min(...elevs), max = Math.max(...elevs);
+  const range = max - min || 1;
+  const pad = { l: 40, r: 10, t: 10, b: 30 };
+  const iW = W - pad.l - pad.r, iH = H - pad.t - pad.b;
+  // グラデーション塗り
+  const grad = ctx.createLinearGradient(0, pad.t, 0, pad.t + iH);
+  grad.addColorStop(0, 'rgba(102,126,234,0.4)');
+  grad.addColorStop(1, 'rgba(102,126,234,0.05)');
+  ctx.beginPath();
+  elevs.forEach((e, i) => {
+    const x = pad.l + (i / (elevs.length - 1)) * iW;
+    const y = pad.t + iH - ((e - min) / range) * iH;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.lineTo(pad.l + iW, pad.t + iH);
+  ctx.lineTo(pad.l, pad.t + iH);
+  ctx.closePath();
+  ctx.fillStyle = grad;
+  ctx.fill();
+  // 折れ線
+  ctx.beginPath();
+  elevs.forEach((e, i) => {
+    const x = pad.l + (i / (elevs.length - 1)) * iW;
+    const y = pad.t + iH - ((e - min) / range) * iH;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = '#667eea';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // ラベル
+  ctx.fillStyle = '#718096'; ctx.font = '10px sans-serif'; ctx.textAlign = 'right';
+  ctx.fillText(`${max.toFixed(0)}m`, pad.l - 3, pad.t + 8);
+  ctx.fillText(`${min.toFixed(0)}m`, pad.l - 3, pad.t + iH);
+  ctx.textAlign = 'center';
+  ctx.fillText('START', pad.l, H - 8);
+  ctx.fillText('END', pad.l + iW, H - 8);
+}
+
+/* ============================================================
+   機能10: 建物表示（OSM Overpass API）
+============================================================ */
+async function fetchBuildings() {
+  if (currentLat === null) return;
+  if (buildingCacheLat === currentLat && buildingCacheLng === currentLng && buildingCache) {
+    renderBuildings(buildingCache);
+    return;
+  }
+  buildingLayer.clearLayers();
+  try {
+    const q = `[out:json];way["building"](around:300,${currentLat},${currentLng});out geom;`;
+    const res = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST', body: 'data=' + encodeURIComponent(q)
+    });
+    const data = await res.json();
+    buildingCache = data;
+    buildingCacheLat = currentLat;
+    buildingCacheLng = currentLng;
+    renderBuildings(data);
+  } catch { showToast('建物データの取得に失敗しました'); }
+}
+
+function renderBuildings(data) {
+  buildingLayer.clearLayers();
+  if (!data || !data.elements) return;
+  data.elements.forEach(el => {
+    if (!el.geometry) return;
+    const coords = el.geometry.map(g => [g.lat, g.lon]);
+    const h = el.tags && el.tags.height ? `高さ: ${el.tags.height}m` : '';
+    L.polygon(coords, { color: '#718096', fillColor: '#a0aec0', fillOpacity: 0.35, weight: 1 })
+      .addTo(buildingLayer)
+      .bindPopup(`🏢 建物${h ? '<br>' + h : ''}`);
+  });
+}
+
+function updateBuildingVisibility() {
+  if (!document.getElementById('show-buildings').checked) {
+    buildingLayer.clearLayers();
+  } else if (currentLat !== null) {
+    fetchBuildings();
+  }
+}
+
+/* ============================================================
+   機能11: 霧・靄の発生予測
+============================================================ */
+function updateFogRisk(temp, dewpoint) {
+  const el = document.getElementById('fog-risk');
+  if (temp == null || dewpoint == null) { el.style.display = 'none'; return; }
+  const spread = temp - dewpoint;
+  el.style.display = 'block';
+  if (spread < 2) {
+    el.className = 'high'; el.textContent = t('fog_high');
+  } else if (spread < 5) {
+    el.className = 'mid'; el.textContent = t('fog_mid');
+  } else {
+    el.className = 'low'; el.textContent = t('fog_low');
+  }
+}
+
+/* ============================================================
+   機能12: 月の出・月の入り方位線
+============================================================ */
+function drawMoonRiseSet(date) {
+  moonRiseSetLayer.clearLayers();
+  if (!document.getElementById('show-moonrise').checked) return;
+  const mt = SunCalc.getMoonTimes(date, currentLat, currentLng);
+  if (mt.rise) {
+    const rPos = SunCalc.getMoonPosition(mt.rise, currentLat, currentLng);
+    const rAz  = (rPos.azimuth * 180 / Math.PI + 180) % 360;
+    const rEnd = azimuthToLatLng(currentLat, currentLng, rAz, 140);
+    drawHaloLine(moonRiseSetLayer, [[currentLat, currentLng], rEnd], '#fef08a', 3, { dashArray: '5,5', opacity: 0.9 });
+    L.marker(rEnd, { icon: createBadgeIcon('🌕↑', t('moonrise_line'), '#b7791f') }).addTo(moonRiseSetLayer);
+  }
+  if (mt.set) {
+    const sPos = SunCalc.getMoonPosition(mt.set, currentLat, currentLng);
+    const sAz  = (sPos.azimuth * 180 / Math.PI + 180) % 360;
+    const sEnd = azimuthToLatLng(currentLat, currentLng, sAz, 140);
+    drawHaloLine(moonRiseSetLayer, [[currentLat, currentLng], sEnd], '#93c5fd', 3, { dashArray: '5,5', opacity: 0.9 });
+    L.marker(sEnd, { icon: createBadgeIcon('🌕↓', t('moonset_line'), '#2b6cb0') }).addTo(moonRiseSetLayer);
+  }
+}
+
+/* ============================================================
+   機能13: PDF出力
+============================================================ */
+async function exportPDF() {
+  const btn = document.getElementById('pdf-btn');
+  btn.textContent = '生成中...';
+  btn.disabled = true;
+  try {
+    const canvas = await html2canvas(document.getElementById('main-container'), { useCORS: true, scale: 1.2 });
+    const imgData = canvas.toDataURL('image/jpeg', 0.92);
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+    const pW = pdf.internal.pageSize.getWidth();
+    const pH = pdf.internal.pageSize.getHeight();
+    const iH = pW * canvas.height / canvas.width;
+    if (iH <= pH) {
+      pdf.addImage(imgData, 'JPEG', 0, 0, pW, iH);
+    } else {
+      const pages = Math.ceil(iH / pH);
+      for (let p = 0; p < pages; p++) {
+        if (p > 0) pdf.addPage();
+        pdf.addImage(imgData, 'JPEG', 0, -p * pH, pW, iH);
+      }
+    }
+    pdf.save(`sola-michi-${new Date().toISOString().slice(0,10)}.pdf`);
+    showToast('PDFを出力しました');
+  } catch(e) {
+    showToast('PDF生成に失敗しました');
+  } finally {
+    btn.textContent = '📄';
+    btn.disabled = false;
+  }
+}
+
+/* ============================================================
+   機能14: URLシェア
+============================================================ */
+function shareURL() {
+  if (currentLat === null) { showToast('地点を選択してください'); return; }
+  const params = new URLSearchParams({
+    lat: currentLat.toFixed(5),
+    lng: currentLng.toFixed(5),
+    date: document.getElementById('date-input').value,
+    focal: document.getElementById('focal-length').value,
+    dir: document.getElementById('camera-direction').value,
+    zoom: map.getZoom()
+  });
+  const url = `${location.origin}${location.pathname}?${params.toString()}`;
+  navigator.clipboard.writeText(url).then(() => {
+    showToast('URLをコピーしました！');
+  }).catch(() => {
+    showToast('コピー失敗 - URLをアドレスバーからコピーしてください');
+  });
+}
+
+function restoreFromURL() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has('lat')) return;
+  const lat   = parseFloat(params.get('lat'));
+  const lng   = parseFloat(params.get('lng'));
+  const date  = params.get('date');
+  const focal = params.get('focal');
+  const dir   = params.get('dir');
+  const zoom  = parseInt(params.get('zoom')) || 12;
+  if (isNaN(lat) || isNaN(lng)) return;
+  if (date)  document.getElementById('date-input').value = date;
+  if (focal) document.getElementById('focal-length').value = focal;
+  if (dir) {
+    document.getElementById('camera-direction').value = dir;
+    updateDirectionDisplay();
+  }
+  map.setView([lat, lng], zoom);
+  selectLocation(lat, lng);
+}
+
+/* ============================================================
+   トースト通知
+============================================================ */
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2500);
+}
+
+/* ============================================================
+   初期化
+============================================================ */
+window.addEventListener('DOMContentLoaded', () => {
+  initDatetime();
+  initMap();
+  setupEvents();
+  updateDirectionDisplay();
+  updateXShareUrl();
+  renderBookmarks();
+  renderRecords();
+
+  // URLパラメータ復元を地点選択より先に実行
+  const hasURLParams = new URLSearchParams(location.search).has('lat');
+
+  // デフォルト地点（東京）を自動選択（URLパラメータがない場合のみ）
+  if (!hasURLParams) {
+    if ('geolocation' in navigator) {
+      navigator.geolocation.getCurrentPosition(
+        pos => selectLocation(pos.coords.latitude, pos.coords.longitude),
+        () => selectLocation(35.681, 139.767)
+      );
+    } else {
+      selectLocation(35.681, 139.767);
+    }
+  }
+});
+</script>
+
+</body>
+</html>
